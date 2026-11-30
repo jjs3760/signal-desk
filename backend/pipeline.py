@@ -3,7 +3,6 @@ import argparse
 import json
 import logging
 import os
-import subprocess
 import tempfile
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -118,7 +117,7 @@ def analyze(context):
     return sorted(picks, key=lambda p: -p.score)
 
 
-def collect(morning=False):
+def collect(morning=False, cloud=False):
     now = datetime.now(KST)
     markets = [history(s, n, now) for s, n in INDICES.items()]
     def collect_item(item):
@@ -160,11 +159,22 @@ def collect(morning=False):
     snapshot = dict(asOf=now.isoformat(), demo=False, source="네이버증권", markets=markets, stocks=cards or list(stocks.values()),
                     universe=universe, ranked=bool(cards), excluded=excluded, news=news["market"],
                     sentiment=round(sum(m["indicators"]["rsi"] for m in markets) / len(markets)))
+    release = now.replace(hour=8, minute=30, second=0, microsecond=0)
     if morning:
-        release = now.replace(hour=8, minute=30, second=0, microsecond=0)
         if now < release:
             time.sleep(max(0, (release-datetime.now(KST)).total_seconds()))
-    snapshot["publishedAt"] = datetime.now(KST).isoformat()
+    ready = datetime.now(KST)
+    if cloud and now.hour == 8 and ready < release:
+        # Keep yesterday's visible report in the same atomic Pages deployment.
+        site = "https://jjs3760.github.io/signal-desk/"
+        previous = fetch(site + "latest.json", params={"at": int(ready.timestamp())}).json()
+        if previous.get("visibleFrom") and datetime.fromisoformat(previous["visibleFrom"]) > ready:
+            previous = fetch(site + "previous.json", params={"at": int(ready.timestamp())}).json()
+        if previous.get("source") != "네이버증권" or not previous.get("markets"):
+            raise ValueError("이전 공개 리포트를 확인하지 못했습니다.")
+        OUTPUT.with_name("previous.json").write_text(json.dumps(previous, ensure_ascii=False), encoding="utf-8")
+        snapshot["visibleFrom"] = release.isoformat()
+    snapshot["publishedAt"] = snapshot.get("visibleFrom", ready.isoformat())
     payload = json.dumps(snapshot, ensure_ascii=False, allow_nan=False)
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", dir=OUTPUT.parent, delete=False, encoding="utf-8") as file:
@@ -173,19 +183,9 @@ def collect(morning=False):
     logging.info("저장 완료 %s", OUTPUT)
 
 
-def request_morning_deployment():
-    """Back up the cloud timer when the scheduled Windows task can reach GitHub."""
-    try:
-        subprocess.run(["gh", "workflow", "run", "pages.yml", "--ref", "master", "-f", "morning=true"],
-                       cwd=Path(__file__).resolve().parents[1], check=True, timeout=20,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    except (OSError, subprocess.SubprocessError):
-        logging.warning("GitHub 배포 요청 실패. 로컬 자료 수집을 계속합니다.")
-
-
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--request-deployment", action="store_true", help="PC에서 GitHub 아침 배포도 요청")
+    parser.add_argument("--cloud", action="store_true", help="08:30에 표시할 공개 사이트 자료 준비")
     parser.add_argument("--schedule", action="store_true")
     parser.add_argument("--morning", action="store_true", help="08:00 수집 후 08:30 KST 게시")
     args = parser.parse_args()
@@ -195,6 +195,4 @@ if __name__ == "__main__":
         scheduler.add_job(collect, "cron", hour=8, minute=0, kwargs={"morning":True}, misfire_grace_time=3600)
         scheduler.start()
     else:
-        if args.morning and args.request_deployment:
-            request_morning_deployment()
-        collect(morning=args.morning)
+        collect(morning=args.morning, cloud=args.cloud)

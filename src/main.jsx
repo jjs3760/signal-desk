@@ -565,10 +565,10 @@ function Dashboard({ data }) {
     </>
   );
 }
-async function load() {
-  if (new URLSearchParams(location.search).get("demo") === "1")
+async function load(file = "latest.json") {
+  if (file === "latest.json" && new URLSearchParams(location.search).get("demo") === "1")
     return (await fetch(import.meta.env.BASE_URL + "demo.json")).json();
-  const response = await fetch(import.meta.env.BASE_URL + "latest.json", { cache: "no-store" });
+  const response = await fetch(import.meta.env.BASE_URL + file, { cache: "no-store" });
   if (response.ok && response.headers.get("content-type")?.includes("json"))
     {
       const data = await response.json();
@@ -586,12 +586,40 @@ function App() {
   const [data, setData] = useState(null),
     [error, setError] = useState(false);
   useEffect(() => {
-    const refresh = () => load()
-      .then(next => setData(old => old?.asOf === next.asOf ? old : next))
-      .catch((err) => setError(err.message));
+    let active = true, loading = false, releaseTimer;
+    const display = next => {
+      if (active) setData(old => old && Date.parse(old.asOf) >= Date.parse(next.asOf) ? old : next);
+    };
+    async function refresh() {
+      if (loading) return;
+      loading = true;
+      try {
+        const next = await load();
+        if (!active) return;
+        clearTimeout(releaseTimer);
+        const delay = Date.parse(next.visibleFrom) - Date.now();
+        if (delay > 0) {
+          releaseTimer = setTimeout(() => display(next), delay);
+          display(await load("previous.json"));
+        } else {
+          display(next);
+        }
+      } catch (err) {
+        if (active) setError(err.message);
+      } finally {
+        loading = false;
+      }
+    }
     refresh();
     const timer = setInterval(refresh, 60000);
-    return () => clearInterval(timer);
+    const onVisible = () => { if (!document.hidden) refresh(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      clearTimeout(releaseTimer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
   return data ? (
     <Dashboard data={data} />

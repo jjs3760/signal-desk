@@ -1,0 +1,26 @@
+name: Start the Korean morning briefing
+on:
+  schedule:
+    # Allow for delayed admission to GitHub's scheduled queue (02:37 Seoul).
+    - cron: '37 17 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  clock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Request collection at 08:00 Seoul
+        env:
+          TZ: Asia/Seoul
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          target=$(date -d 'today 08:00' +%s)
+          remaining=$(( target - $(date +%s) ))
+          if (( remaining > 19800 )); then exit 0; fi
+          if (( remaining > 0 )); then sleep "$remaining"; fi
+          gh workflow run pages.yml --ref master -f morning=true
