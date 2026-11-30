@@ -12,8 +12,11 @@ jobs:
   clock:
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    outputs:
+      day: ${{ steps.request.outputs.day }}
     steps:
       - name: Request collection at 08:00 Seoul
+        id: request
         env:
           TZ: Asia/Seoul
           GH_TOKEN: ${{ github.token }}
@@ -24,3 +27,41 @@ jobs:
           if (( remaining > 19800 )); then exit 0; fi
           if (( remaining > 0 )); then sleep "$remaining"; fi
           gh workflow run pages.yml --ref master -f morning=true
+          echo "day=$(date +%F)" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: clock
+    if: needs.clock.outputs.day != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 48
+    env:
+      TZ: Asia/Seoul
+      DAY: ${{ needs.clock.outputs.day }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Verify the public morning report and retry a missed release
+        run: |
+          target=$(date -d "$DAY 08:30" +%s)
+          remaining=$((target - $(date +%s)))
+          if (( remaining > 0 )); then sleep "$remaining"; fi
+          verify() {
+            curl -fsS --max-time 25 "https://jjs3760.github.io/signal-desk/latest.json?verify=$(date +%s)" |
+              jq -er --arg day "$DAY" --arg now "$(date --iso-8601=seconds | cut -c1-19)" '
+                select((.asOf | startswith($day)) and .asOf >= ($day + "T08:00:00")
+                  and (.publishedAt | startswith($day)) and .publishedAt >= ($day + "T08:30:00")
+                  and (.publishedAt[:19] <= $now) and (.markets | length) > 0 and (.universe | length) > 0)
+                | "collection=\(.asOf) release=\(.publishedAt) stocks=\(.universe | length)"'
+          }
+          for attempt in {0..12}; do
+            if report=$(verify); then
+              echo "$(date --iso-8601=seconds) | trigger=$GITHUB_EVENT_NAME | $report" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            if (( attempt == 0 )); then
+              echo "::warning::Morning report unavailable at $(date --iso-8601=seconds). Requesting recovery."
+              gh workflow run pages.yml --ref master -f morning=true
+            fi
+            if (( attempt < 12 )); then sleep 60; fi
+          done
+          exit 1
