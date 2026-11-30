@@ -1,6 +1,7 @@
-import React, { useEffect, useState } from "react";
-import { topPick } from "./top-pick.js";
+import React, { useEffect, useRef, useState } from "react";
+import { buyRanking } from "./top-pick.js";
 import { createRoot } from "react-dom/client";
+import { createPortal } from "react-dom";
 import {
   Activity,
   AudioLines,
@@ -366,8 +367,46 @@ function ThemePicker() {
     </div>
   );
 }
+function Recommendations({ data, pickLabel }) {
+  const ranking = buyRanking(data);
+  const first = ranking[0];
+  const dialog = useRef(null);
+  const [symbol, setSymbol] = useState(null);
+  const profile = data.universe?.find(stock => stock.symbol === symbol);
+  const card = data.stocks.find(stock => stock.symbol === symbol);
+  const stock = (profile || card) && {...profile, ...card};
+  function open(stock) {
+    setSymbol(stock.symbol);
+    dialog.current.showModal();
+  }
+  return <>
+    <div className="recommendations">
+      <div className="headlinePick">
+        <small>{pickLabel}</small>
+        {first ? <><button onClick={() => open(first.stock)}>{first.stock.name} <ChevronRight size={18}/></button>
+          <small>{first.method} 1위 · {first.value}</small></> : <strong>해당 종목 없음</strong>}
+      </div>
+      <div className="buyRanking">
+        <b>매수 추천 순위</b>{first && <small>{first.method} 기준</small>}
+        {first ? <ol>{ranking.map(({stock, value}, i) =>
+          <li key={stock.symbol}><button onClick={() => open(stock)}>
+            <span>{i + 1}위</span> {stock.name} <small>{value}</small>
+          </button></li>)}</ol> : <p>조건을 충족한 종목이 없습니다.</p>}
+      </div>
+    </div>
+    {createPortal(<dialog className="stockDialog" ref={dialog} aria-labelledby="recommendation-name" onClose={() => setSymbol(null)}>
+      <div className="sectionHead"><h2 id="recommendation-name">{stock?.name ?? "종목 정보"}</h2>
+        <button onClick={() => dialog.current.close()}>닫기</button></div>
+      {stock && <>
+        <p>{[stock.symbol, stock.exchange, stock.sector, stock.business].filter(Boolean).join(" · ")}</p>
+        {stock.price != null && <p>최근 종가 <strong>{price(stock.price, stock.currency)}</strong> {Number.isFinite(stock.change) && <Change value={stock.change}/>}</p>}
+        {stock.bars?.length > 0 && stock.indicators ? <Detail key={symbol} id="recommendation-detail" s={stock}/> : <p>상세 시세 자료가 없습니다.</p>}
+        <CompanyNews stock={stock}/>
+      </>}
+    </dialog>, document.body)}
+  </>;
+}
 function Dashboard({ data }) {
-  const pick = topPick(data);
   const koreanDay = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Seoul"});
   const pickLabel = data.demo ? "예시 추천주" : koreanDay.format(new Date(data.asOf)) === koreanDay.format(new Date()) ? "오늘의 추천주" : "최근 리포트 추천주";
   const ranked = data.ranked ?? true;
@@ -422,17 +461,13 @@ function Dashboard({ data }) {
         <div className="titleRow">
           <div className="dashboardHeading">
             <h1>{page === "desk" ? "마켓 대시보드" : "시장 뉴스"}</h1>
-            {page === "desk" && <div className="headlinePick">
-              <small>{pickLabel}</small>
-              <strong>{pick?.stock.name ?? "없음"}</strong>
-              {pick && <small>{pick.basis}</small>}
-            </div>}
           </div>
           <div className="date">
             <CalendarDays size={16} />
             {date}
           </div>
         </div>
+        {page === "desk" && <Recommendations data={data} pickLabel={pickLabel}/>}
         <p className="subtitle">
           {data.demo ? "데모 모드입니다. 모든 가격·추천은 가상의 예시입니다." : page === "desk" && !ranked
             ? "최근 마감 종가와 기술지표 · AI 추천 미생성" : page === "desk"

@@ -725,6 +725,23 @@ footer svg {
 .briefing .headlinePick { background: #203e58; border-color: #526b80; }
 .briefing .subtitle { margin: 8px 0 0; }
 .briefing .published { font-size: 12px; }
+.recommendations { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr); gap: 12px; margin: 16px 0; }
+.recommendations .headlinePick, .buyRanking { padding: 12px 16px; border: 1px solid #526b80; border-radius: 8px; }
+.recommendations .headlinePick { flex-direction: column; align-items: flex-start; gap: 2px; }
+.recommendations button { display: inline-flex; align-items: center; gap: 5px; color: white; background: transparent; border: 0; padding: 4px 0; text-align: left; }
+.recommendations button:hover { text-decoration: underline; }
+.headlinePick button { font-size: 1.2rem; font-weight: 700; color: #ffab70; }
+.buyRanking > small { margin-left: 8px; }
+.buyRanking ol { display: flex; flex-wrap: wrap; gap: 2px 18px; list-style: none; padding: 0; margin: 6px 0 0; }
+.buyRanking li span { color: #ffab70; font-weight: 700; }
+.buyRanking p { margin: 6px 0 0; }
+.stockDialog { width: min(940px, 94vw); max-height: 86vh; padding: clamp(14px, 3vw, 28px); border: 1px solid var(--border); border-radius: 12px; color: var(--ink); background: var(--panel); }
+.stockDialog::backdrop { background: rgb(8 21 34 / 65%); }
+.stockDialog .sectionHead button { border: 1px solid var(--border); color: var(--ink); background: var(--subtle); padding: 6px 12px; border-radius: 6px; }
+@media (max-width: 650px) {
+  .recommendations { grid-template-columns: 1fr; }
+  .buyRanking ol { flex-direction: column; }
+}
 .themePicker { flex-shrink: 0; }
 .themePicker button { display: flex; align-items: center; gap: 5px; min-height: 32px; }
 .navwrap { gap: clamp(14px, 3vw, 42px); }
