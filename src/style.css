@@ -752,3 +752,11 @@ main a { color: var(--accent); }
   .navwrap nav { grid-area: 2 / 1; height: 40px; gap: 12px; }
   .navwrap .headerStatus { grid-area: 2 / 2; }
 }
+.companyProfile dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; }
+.companyProfile dd { margin: 0; font-weight: 600; }
+.companyProfile > div { display: flex; gap: 8px 16px; flex-wrap: wrap; }
+.companyProfile a { color: var(--accent); }
+.recommendations button:focus-visible, .stockDialog :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+@media (max-width: 650px) {
+  .recommendations button, .stockDialog .sectionHead button { min-height: 44px; }
+}

@@ -41,6 +41,7 @@ for i,(s,p,c,score,reason,risk) in enumerate([
     stocks.append(dict(**sample(s,STOCKS[s],p,c,12+i),score=score,reason=reason,risk=risk,
                        target=round(p*1.08,2),stop=round(p*.95,2),news=[]))
 for stock in stocks:
+    stock.update(CATALOG[stock["symbol"]])
     stock["plan"] = trade_plan(stock)
 demo_lookup = {s["symbol"]:s for s in stocks}
 universe = []

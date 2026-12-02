@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { buyRanking } from "./top-pick.js";
+import { buyRanking, companyFor, listingKey } from "./top-pick.js";
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import {
@@ -367,16 +367,39 @@ function ThemePicker() {
     </div>
   );
 }
-function Recommendations({ data, pickLabel }) {
-  const ranking = buyRanking(data);
+const issuerSources = {
+  "NYSE:GD": "https://www.gd.com/our-businesses/",
+  "KOSPI:326030.KS": "https://eng.sk.com/companies/info/sk-biopharmaceuticals",
+  "NYSE:NVO": "https://www.novonordisk.com/about/who-we-are.html",
+};
+
+function CompanyProfile({stock}) {
+  const issuer = issuerSources[`${stock.exchange}:${stock.symbol}`];
+  const domestic = stock.exchange === "KOSPI" || stock.exchange === "KOSDAQ";
+  const validCode = domestic
+    ? stock.symbol === stock.code + (stock.exchange === "KOSPI" ? ".KS" : ".KQ")
+    : (stock.exchange === "NASDAQ" && stock.code === stock.symbol + ".O") ||
+      (stock.exchange === "NYSE" && [stock.symbol, stock.symbol + ".K"].includes(stock.code));
+  return <section className="companyProfile" aria-label="회사 정보">
+    <p>{stock.exchange || "시장 미확인"} · {stock.symbol || "종목코드 미확인"}</p>
+    <dl><dt>분류 업종</dt><dd>{stock.sector || "정보 미확인"}</dd>
+      <dt>주요 사업</dt><dd>{stock.business || "정보 미확인"}</dd></dl>
+    <div>{(stock.sector || stock.business) && <a href="https://github.com/jjs3760/signal-desk/blob/master/backend/universe.py" target="_blank" rel="noreferrer">업종·사업 분류 출처</a>}
+      {issuer && <a href={issuer} target="_blank" rel="noreferrer">공식 회사 소개</a>}
+      {validCode && stock.code && <a href={`https://stock.naver.com/${domestic ? "domestic" : "worldstock"}/stock/${encodeURIComponent(stock.code)}`} target="_blank" rel="noreferrer">네이버증권 종목 정보</a>}</div>
+  </section>;
+}
+function Recommendations({ data, ranking, pickLabel }) {
   const first = ranking[0];
   const dialog = useRef(null);
-  const [symbol, setSymbol] = useState(null);
-  const profile = data.universe?.find(stock => stock.symbol === symbol);
-  const card = data.stocks.find(stock => stock.symbol === symbol);
-  const stock = (profile || card) && {...profile, ...card};
+  const [selected, select] = useState(null);
+  const row = ranking.find(item => listingKey(item.stock) === selected);
+  const stock = row && companyFor(row.stock, data.universe);
+  useEffect(() => {
+    if (!row && dialog.current.open) dialog.current.close();
+  }, [row]);
   function open(stock) {
-    setSymbol(stock.symbol);
+    select(listingKey(stock));
     dialog.current.showModal();
   }
   return <>
@@ -384,23 +407,23 @@ function Recommendations({ data, pickLabel }) {
       <div className="headlinePick">
         <small>{pickLabel}</small>
         {first ? <><button onClick={() => open(first.stock)}>{first.stock.name} <ChevronRight size={18}/></button>
-          <small>{first.method} 1위 · {first.value}</small></> : <strong>해당 종목 없음</strong>}
+          <small>{first.method} {ranking[1]?.rank === 1 ? "공동 1위" : "1위"} · {first.value}</small></> : <strong>해당 종목 없음</strong>}
       </div>
       <div className="buyRanking">
         <b>매수 추천 순위</b>{first && <small>{first.method} 기준</small>}
-        {first ? <ol>{ranking.map(({stock, value}, i) =>
-          <li key={stock.symbol}><button onClick={() => open(stock)}>
-            <span>{i + 1}위</span> {stock.name} <small>{value}</small>
+        {first ? <ol>{ranking.map(({stock, value, rank}) =>
+          <li key={listingKey(stock)}><button onClick={() => open(stock)}>
+            <span>{rank}위</span> {stock.name} <small>{value}</small>
           </button></li>)}</ol> : <p>조건을 충족한 종목이 없습니다.</p>}
       </div>
     </div>
-    {createPortal(<dialog className="stockDialog" ref={dialog} aria-labelledby="recommendation-name" onClose={() => setSymbol(null)}>
+    {createPortal(<dialog className="stockDialog" ref={dialog} aria-labelledby="recommendation-name" onClose={() => select(null)}>
       <div className="sectionHead"><h2 id="recommendation-name">{stock?.name ?? "종목 정보"}</h2>
         <button onClick={() => dialog.current.close()}>닫기</button></div>
       {stock && <>
-        <p>{[stock.symbol, stock.exchange, stock.sector, stock.business].filter(Boolean).join(" · ")}</p>
+        <CompanyProfile stock={stock}/>
         {stock.price != null && <p>최근 종가 <strong>{price(stock.price, stock.currency)}</strong> {Number.isFinite(stock.change) && <Change value={stock.change}/>}</p>}
-        {stock.bars?.length > 0 && stock.indicators ? <Detail key={symbol} id="recommendation-detail" s={stock}/> : <p>상세 시세 자료가 없습니다.</p>}
+        {stock.bars?.length > 0 && stock.indicators ? <Detail key={selected} id="recommendation-detail" s={stock}/> : <p>상세 시세 자료가 없습니다.</p>}
         <CompanyNews stock={stock}/>
       </>}
     </dialog>, document.body)}
@@ -409,9 +432,12 @@ function Recommendations({ data, pickLabel }) {
 function Dashboard({ data }) {
   const koreanDay = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Seoul"});
   const pickLabel = data.demo ? "예시 추천주" : koreanDay.format(new Date(data.asOf)) === koreanDay.format(new Date()) ? "오늘의 추천주" : "최근 리포트 추천주";
-  const ranked = data.ranked ?? true;
-  const [selected, select] = useState(0),
+  const ranking = buyRanking(data);
+  const ranked = ranking[0]?.method === "AI 점수";
+  const cards = ranked ? ranking.map(row => row.stock) : data.stocks;
+  const [selectedKey, select] = useState(null),
     [page, setPage] = useState("desk");
+  const selected = Math.max(0, cards.findIndex(stock => listingKey(stock) === selectedKey));
   const time = new Date(data.asOf),
     date = time.toLocaleDateString("ko-KR", {
       timeZone: "Asia/Seoul",
@@ -467,7 +493,7 @@ function Dashboard({ data }) {
             {date}
           </div>
         </div>
-        {page === "desk" && <Recommendations data={data} pickLabel={pickLabel}/>}
+        {page === "desk" && <Recommendations data={data} ranking={ranking} pickLabel={pickLabel}/>}
         <p className="subtitle">
           {data.demo ? "데모 모드입니다. 모든 가격·추천은 가상의 예시입니다." : page === "desk" && !ranked
             ? "최근 마감 종가와 기술지표 · AI 추천 미생성" : page === "desk"
@@ -540,15 +566,15 @@ function Dashboard({ data }) {
               <small>{ranked ? "AI 점수순" : "동일 거래일 종가 대조"}</small>
             </div>
             <div className="stockGrid">
-              {data.stocks.map((s, i) => (
+              {cards.map((s, i) => (
                 <button
                   className={"panel pick " + (selected === i ? "selected" : "")}
-                  key={s.symbol}
+                  key={listingKey(s)}
                   aria-pressed={selected === i}
                   onClick={() => {
-                    select(i);
+                    select(listingKey(s));
                     document
-                      .getElementById("detail")
+                      .getElementById("card-company")
                       ?.scrollIntoView({
                         behavior: "smooth",
                         block: "nearest",
@@ -556,7 +582,7 @@ function Dashboard({ data }) {
                   }}
                 >
                   {ranked && <div className="rank">
-                    <span>RANK 0{i + 1}</span>
+                    <span>{ranking[i].rank}위</span>
                     <span className="score">
                       <Sparkles size={13} /> AI 점수 <b>{s.score}</b>
                     </span>
@@ -566,7 +592,7 @@ function Dashboard({ data }) {
                     <div>
                       <NewsOutlook stock={s}/><h3>{s.name}</h3>
                       <small>
-                        {s.symbol} · {s.exchange || (s.currency === "KRW" ? "KOSPI" : "NASDAQ")}
+                        {s.symbol} · {s.exchange || "시장 미확인"}
                       </small>
                     </div>
                   </div>
@@ -577,7 +603,7 @@ function Dashboard({ data }) {
                   {s.reason && <p>{s.reason}</p>}
                   {s.source && <p>{s.source} 일별시세 기준</p>}
                   <div className="cardfoot">
-                    <span>{s.bars.at(-1).date} 종가</span>
+                    <span>{s.bars?.at(-1)?.date || "날짜 미확인"} 종가</span>
                     <b>
                       상세 분석 <ChevronRight size={14} />
                     </b>
@@ -586,10 +612,11 @@ function Dashboard({ data }) {
               ))}
             </div>
             {data.excluded?.length > 0 && <p className="subtitle">종가 확인 보류 · {data.excluded.join(", ")}</p>}
-            {data.stocks[selected] && <Detail
-              key={data.stocks[selected].symbol}
-              s={data.stocks[selected]}
-            />}{data.stocks[selected] && <CompanyNews stock={data.stocks[selected]}/>}</>}
+            {cards[selected] && <section id="card-company" className="panel detail"><h2>{cards[selected].name} 회사 정보</h2><CompanyProfile stock={companyFor(cards[selected], data.universe)}/></section>}
+            {cards[selected]?.bars?.length > 0 && cards[selected].indicators && <Detail
+              key={listingKey(cards[selected])}
+              s={cards[selected]}
+            />}{cards[selected] && <CompanyNews stock={cards[selected]}/>}</>}
           </>
         )}
       </main>
