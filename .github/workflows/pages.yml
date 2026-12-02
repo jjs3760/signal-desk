@@ -76,3 +76,21 @@ jobs:
     steps:
       - id: publish
         uses: actions/deploy-pages@v4
+
+  arm:
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Register the next morning before the daily cron queue
+        env:
+          TZ: Asia/Seoul
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          day=$(date +%F)
+          if (( $(date +%s) >= $(date -d "$day 08:00" +%s) )); then day=$(date -d tomorrow +%F); fi
+          runs=$(gh run list --workflow morning-clock.yml --event workflow_dispatch --limit 50 --json displayTitle,status)
+          if jq -e --arg title "Morning release $day" 'any(.[]; .displayTitle == $title and .status != "completed")' <<< "$runs" >/dev/null; then exit 0; fi
+          gh workflow run morning-clock.yml --ref master -f day="$day"
