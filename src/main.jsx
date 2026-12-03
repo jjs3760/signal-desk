@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { buyRanking } from "./top-pick.js";
-import { valuePick } from "./value-pick.js";
+import { valueRanking } from "./value-pick.js";
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import {
@@ -371,9 +371,10 @@ function ThemePicker() {
 function Recommendations({ data, pickLabel }) {
   const ranking = buyRanking(data);
   const first = ranking[0];
-  const value = valuePick(data.universe);
+  const values = valueRanking(data.universe);
   const dialog = useRef(null);
   const [symbol, setSymbol] = useState(null);
+  const value = values.find(entry => entry.stock.symbol === symbol);
   const profile = data.universe?.find(stock => stock.symbol === symbol);
   const card = data.stocks.find(stock => stock.symbol === symbol);
   const stock = (profile || card) && {...profile, ...card};
@@ -395,12 +396,14 @@ function Recommendations({ data, pickLabel }) {
             <span>{i + 1}위</span> {stock.name} <small>{value}</small>
           </button></li>)}</ol> : <p>조건을 충족한 종목이 없습니다.</p>}
       </div>
-      <div className="headlinePick valuePick">
-        <small>업종 대비 저평가 후보</small>
-        {value ? <>
-          <button onClick={() => open(value.stock)}>{value.stock.name} <ChevronRight size={18}/></button>
-          <small>PER {fmt(value.stock.valuation.per)}배 · 동종 후보 중앙값보다 {fmt(value.gap * 100, 1)}% 낮음</small>
-        </> : <span>비교 가능한 후보 없음</span>}
+      <div className="buyRanking valuePick">
+        <b>업종 대비 저평가 순위</b>
+        {values.length > 0 ? <>
+          <small>동종 후보 PER 중앙값 대비</small>
+          <ol>{values.map(({stock, gap}, i) => <li key={stock.symbol}>
+            <button onClick={() => open(stock)}><span>{i + 1}위</span> {stock.name} <small>{fmt(gap * 100, 1)}% 낮음</small></button>
+          </li>)}</ol>
+        </> : <p>비교 가능한 후보 없음</p>}
       </div>
     </div>
     {createPortal(<dialog className="stockDialog" ref={dialog} aria-labelledby="recommendation-name" onClose={() => setSymbol(null)}>
@@ -408,10 +411,10 @@ function Recommendations({ data, pickLabel }) {
         <button onClick={() => dialog.current.close()}>닫기</button></div>
       {stock && <>
         <p>{[stock.symbol, stock.exchange, stock.sector, stock.business].filter(Boolean).join(" · ")}</p>
-        {value?.stock.symbol === stock.symbol && <section>
+        {value && <section>
           <h3>저평가 후보 선정 근거</h3>
           <p>같은 시장·업종의 다른 흑자 후보 {value.peers}곳의 PER 중앙값은 {fmt(value.median)}배입니다.
-            이 회사의 PER은 {fmt(value.stock.valuation.per)}배로, 비교 가능한 후보 중 중앙값보다 낮은 비율이 가장 큽니다.</p>
+            이 회사의 PER은 {fmt(value.stock.valuation.per)}배로, 중앙값보다 {fmt(value.gap * 100, 1)}% 낮습니다.</p>
           <small>네이버증권 지표 조회 {new Date(value.stock.valuation.observedAt).toLocaleDateString("ko-KR", {timeZone:"Asia/Seoul"})} · <a href={value.stock.valuation.sourceUrl} target="_blank" rel="noreferrer">지표 원문</a></small>
         </section>}
         {stock.price != null && <p>최근 종가 <strong>{price(stock.price, stock.currency)}</strong> {Number.isFinite(stock.change) && <Change value={stock.change}/>}</p>}
