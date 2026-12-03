@@ -53,6 +53,7 @@ jobs:
         with:
           node-version: '22'
       - run: pip install -r backend/requirements.txt
+      - run: python -m unittest backend.test_index_retry
       - run: npm ci
       - name: Collect market data and news
         env:

@@ -51,6 +51,10 @@ def indicators(frame):
     return {key: round(float(value), 4) for key, value in result.items()}
 
 
+class ClosingPriceMismatch(ValueError):
+    pass
+
+
 def history(symbol, name, now):
     korean = symbol.endswith((".KS", ".KQ")) or symbol in ("^KS11", "^KQ11")
     local = now.astimezone(KST if korean else ZoneInfo("America/New_York"))
@@ -83,10 +87,37 @@ def history(symbol, name, now):
     last = max(completed, key=lambda row: row["localTradedAt"])
     official_close = float(str(last["closePrice"]).replace(",", ""))
     if last["localTradedAt"][:10] != bars[-1]["date"] or round(bars[-1]["close"], 2) != round(official_close, 2):
-        raise ValueError(f"{symbol} 네이버증권 일봉과 일별시세가 일치하지 않습니다")
+        raise ClosingPriceMismatch(
+            f"{symbol} 네이버증권 일봉 {bars[-1]['date']} {bars[-1]['close']} / "
+            f"일별시세 {last['localTradedAt'][:10]} {official_close} 불일치")
     return dict(symbol=symbol, name=name, source="네이버증권", sourceUrl=table_url+"?page=1&pageSize=60", currency="KRW" if korean else "USD", bars=bars,
                 price=bars[-1]["close"], change=100*(bars[-1]["close"]/bars[-2]["close"]-1),
                 indicators=indicators(frame))
+
+
+def verified_markets(now, cloud):
+    # Leave time for stocks, model inference and Pages deployment before release.
+    cutoff = now.replace(hour=8, minute=23, second=0, microsecond=0)
+    window = (cutoff - now).total_seconds() if cloud and now.hour == 8 else 0
+    deadline = time.monotonic() + max(0, window)
+    markets = []
+    for symbol, name in INDICES.items():
+        attempt = 1
+        while True:
+            try:
+                markets.append(history(symbol, name, now))
+                if attempt > 1:
+                    logging.info("지수 재검증 성공 %s 시도 %d", symbol, attempt)
+                break
+            except (ClosingPriceMismatch, requests.Timeout, requests.ConnectionError) as err:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise
+                delay = min(60, 15 * attempt, remaining)
+                logging.warning("지수 재검증 %s 시도 %d 실패: %s (%.1f초 후 재조회)", symbol, attempt, err, delay)
+                time.sleep(delay)
+                attempt += 1
+    return markets
 
 
 class Pick(BaseModel):
@@ -119,7 +150,7 @@ def analyze(context):
 
 def collect(morning=False, cloud=False):
     now = datetime.now(KST)
-    markets = [history(s, n, now) for s, n in INDICES.items()]
+    markets = verified_markets(now, cloud)
     def collect_item(item):
         symbol, name = item["symbol"], item["name"]
         stock = item.copy()
