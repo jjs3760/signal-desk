@@ -2,6 +2,7 @@
 import argparse
 import json
 import logging
+import math
 import os
 import tempfile
 import time
@@ -148,6 +149,22 @@ def analyze(context):
     return sorted(picks, key=lambda p: -p.score)
 
 
+def valuation(item, currency):
+    domestic = currency == "KRW"
+    base = "https://m.stock.naver.com/api" if domestic else "https://api.stock.naver.com"
+    endpoint = "integration" if domestic else "basic"
+    url = f"{base}/stock/{item['code']}/{endpoint}"
+    payload = fetch(url).json()
+    infos = payload.get("totalInfos" if domestic else "stockItemTotalInfos") or []
+    for info in infos:
+        if info.get("code") == "per":
+            multiple = float(str(info["value"]).removesuffix("배").replace(",", "").strip())
+            if math.isfinite(multiple) and multiple > 0:
+                return dict(per=multiple, sourceUrl=url, observedAt=datetime.now(KST).isoformat())
+            break
+    return None
+
+
 def collect(morning=False, cloud=False):
     now = datetime.now(KST)
     markets = verified_markets(now, cloud)
@@ -159,6 +176,11 @@ def collect(morning=False, cloud=False):
             stock["plan"] = trade_plan(stock)
         except Exception:
             logging.exception("시세 확인 보류 %s", symbol)
+        if stock.get("price"):
+            try:
+                stock["valuation"] = valuation(item, stock["currency"])
+            except (requests.RequestException, KeyError, ValueError, TypeError, AttributeError):
+                logging.info("PER 비교 제외 %s", symbol)
         try:
             stock["news"] = company_news(item, now)
         except Exception:
