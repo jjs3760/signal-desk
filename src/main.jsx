@@ -22,6 +22,7 @@ import {
   TrendingUp,
   TriangleAlert,
 } from "lucide-react";
+import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./style.css";
 
 const fmt = (n, digits = 2) =>
@@ -115,10 +116,12 @@ function Sentiment({ score }) {
     </div>
   );
 }
-function Logo({ symbol }) {
+function Logo({ symbol, name }) {
   const id = symbol.split(".")[0];
+  let hue = 0;
+  for (const ch of id) hue = (hue * 31 + ch.charCodeAt(0)) % 360;
   return (
-    <span aria-hidden="true" className={"stocklogo s" + id}>
+    <span aria-hidden="true" className={"stocklogo s" + id} style={{ "--h": hue }}>
       {id === "NVDA" ? (
         <svg
           viewBox="0 0 48 36"
@@ -139,7 +142,7 @@ function Logo({ symbol }) {
           <i />
         </b>
       ) : (
-        id.slice(0, 2)
+        /^\d/.test(id) && name ? name.slice(0, 1) : id.slice(0, 2)
       )}
     </span>
   );
@@ -225,6 +228,38 @@ function TradeReport({ stock }) {
     {stock.sourceUrl && <a href={stock.sourceUrl} target="_blank" rel="noreferrer">네이버증권 기준 시세</a>}
   </>;
 }
+function pct(v, digits = 1) {
+  return v == null ? "-" : `${v > 0 ? "+" : ""}${fmt(v, digits)}%`;
+}
+const plain = (v, suffix = "", digits = 2) => (v == null ? "-" : fmt(v, digits) + suffix);
+const FACTORS = {trend: "추세", momentum: "모멘텀", flow: "거래·수급", risk: "변동성 안정", reward: "손익비", valuation: "밸류에이션"};
+function KeyMetrics({ stock }) {
+  const m = stock.metrics, f = stock.valuation, c = stock.composite;
+  if (!m) return <p>이 리포트에는 세부 수치가 없습니다. 다음 시세 수집 후 표시됩니다.</p>;
+  const groups = [
+    ["수익률", [["20거래일", pct(m.ret20)], ["60거래일", pct(m.ret60)], ["120거래일", pct(m.ret120)]]],
+    ["추세·위치", [["20일선 이격", pct(m.distMa20)], ["60일선 이격", pct(m.distMa60)], ["20일선 5일 기울기", pct(m.slopeMa20)],
+      ["52주 고점 대비", pct(m.fromHigh52)], ["52주 범위 내 위치", plain(m.rangePos52, "%", 0)]]],
+    ["모멘텀", [["MACD 히스토그램", plain(m.macdHist)], ["볼린저 %B", plain(m.percentB, "%", 0)], ["스토캐스틱 %K", plain(m.stochK, "", 0)], ["밴드폭", plain(m.bandwidth, "%")]]],
+    ["변동성·수급", [["ATR(14) / 종가", plain(m.atrPct, "%")], ["20일 연환산 변동성", plain(m.volatility20, "%")], ["60일 최대 낙폭", pct(m.drawdown60)],
+      ["거래량 / 20일 평균", plain(m.volumeRatio, "배")], ["20일 상승일 거래량 비중", plain(m.upVolumeShare, "%", 0)]]],
+  ];
+  if (f) groups.push(["밸류에이션·재무", [["PER", plain(f.per, "배")], ["추정 PER", plain(f.forwardPer, "배")], ["PBR", plain(f.pbr, "배")],
+    ["ROE(EPS/BPS)", plain(f.roe, "%", 1)], ["배당수익률", plain(f.dividendYield, "%")], ["시가총액", f.marketCap ?? "-"], ["외국인 소진율", plain(f.foreignRate, "%")]]]);
+  return <>
+    {c && <div className="composite">
+      <div className="compositeTotal"><small>종합 점수</small><strong>{c.total == null ? "-" : fmt(c.total, 1)}</strong><small>/ 100</small></div>
+      <div className="factorBars">{Object.entries(FACTORS).map(([key, label]) => <div key={key}>
+        <span>{label}</span>
+        <meter min="0" max="100" value={c.factors[key] ?? 0} aria-label={label} />
+        <b>{c.factors[key] == null ? "자료 없음" : fmt(c.factors[key], 0)}</b></div>)}</div>
+      {c.notes?.length > 0 && <p className="muted">{c.notes.join(" · ")}</p>}
+    </div>}
+    {groups.map(([title, rows]) => <section className="metricGroup" key={title}><b>{title}</b>
+      <div className="metrics">{rows.map(([label, value]) => <div key={label}><small>{label}</small><b>{value}</b></div>)}</div></section>)}
+    <small>종합 점수는 추세 25%·모멘텀 20%·밸류에이션 20%·변동성 15%·거래 10%·손익비 10% 가중 평균이며 백테스트로 검증하지 않은 상대 비교용 기준입니다. 자료가 없는 요소는 제외하고 재정규화합니다.</small>
+  </>;
+}
 function Detail({ s, id = "detail" }) {
   const [count, setCount] = useState(20),
     [tab, setTab] = useState("분석 리포트");
@@ -236,7 +271,7 @@ function Detail({ s, id = "detail" }) {
           <Activity /> 종목 상세 분석 <span className="muted"><NewsOutlook stock={s}/>{s.name}</span>
         </h2>
         <div className="segments">
-          {["분석 리포트", "기술 지표"].map((t) => (
+          {["분석 리포트", "핵심 수치", "기술 지표"].map((t) => (
             <button key={t} aria-pressed={t === tab} onClick={() => setTab(t)}>
               {t}
             </button>
@@ -264,7 +299,9 @@ function Detail({ s, id = "detail" }) {
           <CandleChart bars={s.bars} count={count} />
         </div>
         <div className="report">
-          {tab === "기술 지표" ? (
+          {tab === "핵심 수치" ? (
+            <KeyMetrics stock={s} />
+          ) : tab === "기술 지표" ? (
             <div className="metrics">
               {Object.entries({
                 ma5: "MA 5",
@@ -331,22 +368,29 @@ function SectorDirectory({universe}) {
   const sectors = [...new Set(universe.map(s => s.sector))];
   const [sector, setSector] = useState(null);
   const [symbol, select] = useState(null);
+  const [order, setOrder] = useState("volume");
   const rows = universe.filter(s => s.sector === sector)
     .map(stock => ({stock, ratio: relativeVolume(stock)}))
-    .sort((a, b) => (b.ratio ?? -1) - (a.ratio ?? -1));
+    .sort((a, b) => order === "change"
+      ? (b.stock.change ?? -Infinity) - (a.stock.change ?? -Infinity)
+      : (b.ratio ?? -1) - (a.ratio ?? -1));
   const stock = rows.find(row => row.stock.symbol === symbol)?.stock;
   return <section className="directory">
     <div className="sectionHead"><h2><LayoutDashboard/> 업종별 후보 종목</h2><small>총 {universe.length}개</small></div>
     <div className="sectorButtons">{sectors.map(name => <button key={name} aria-pressed={name===sector}
         onClick={() => {setSector(name); select(null);}}>{name} <small>{universe.filter(s=>s.sector===name).length}종목</small></button>)}</div>
-    {sector && <><h3>{sector} 후보 종목</h3>
-      <p className="muted">최근 마감 거래량이 직전 20거래일 평균의 몇 배인지 보여줍니다. 배수가 높은 순서입니다.</p>
-      <div className="sectorRows">{rows.map(({stock: s, ratio}) =>
-      <button key={s.symbol} aria-pressed={symbol===s.symbol} onClick={() => {
+    {sector && <><div className="listHead"><h3>{sector} 관심종목</h3>
+        <div className="segments" role="group" aria-label="정렬">{[["volume", "거래량 배수순"], ["change", "등락률순"]].map(([key, label]) =>
+          <button key={key} aria-pressed={order === key} onClick={() => setOrder(key)}>{label}</button>)}</div></div>
+      <p className="muted">거래량은 최근 마감 거래량이 직전 20거래일 평균의 몇 배인지 나타냅니다.</p>
+      <div className="sectorRows watchlist panel">{rows.map(({stock: s, ratio}) =>
+      <button key={s.symbol} className="watchRow" aria-pressed={symbol===s.symbol} onClick={() => {
         select(s.symbol); requestAnimationFrame(() => document.getElementById("sector-report")?.scrollIntoView({behavior:"smooth",block:"start"}));
       }}>
-        <span><NewsOutlook stock={s}/><b>{s.name}</b><small>{s.symbol} · {s.exchange} · {s.business}</small></span>
-        <span>{s.price != null ? price(s.price,s.currency) : "시세 확인 보류"}<small>{ratio != null ? `거래량 ${fmt(ratio)}배` : "거래량 비교 보류"}</small><small>관련 뉴스 {s.news?.length || 0}건</small></span>
+        <Logo symbol={s.symbol} name={s.name}/>
+        <span className="rowMain"><NewsOutlook stock={s}/><b>{s.name}</b><small>{s.symbol} · {s.exchange} · {s.business}</small></span>
+        <span className="rowPrice">{s.price != null ? <><strong>{price(s.price,s.currency)}</strong>{Number.isFinite(s.change) && <Change value={s.change}/>}</> : <strong>시세 보류</strong>}
+          <small>{ratio != null ? `거래량 ${fmt(ratio)}배` : "거래량 비교 보류"} · 뉴스 {s.news?.length || 0}건</small></span>
       </button>)}</div></>}
     {stock && <div id="sector-report">{stock.plan ? <Detail id="sector-chart" key={stock.symbol} s={stock}/> :
       <p>{stock.name}의 마감 시세를 확인하지 못해 가격 분석을 보류했습니다.</p>}<CompanyNews stock={stock}/></div>}
@@ -557,10 +601,10 @@ function Dashboard({ data }) {
               </h2>
               <small>{ranked ? "AI 점수순" : "동일 거래일 종가 대조"}</small>
             </div>
-            <div className="stockGrid">
+            <div className="panel watchlist">
               {data.stocks.map((s, i) => (
                 <button
-                  className={"panel pick " + (selected === i ? "selected" : "")}
+                  className="watchRow"
                   key={s.symbol}
                   aria-pressed={selected === i}
                   onClick={() => {
@@ -573,33 +617,23 @@ function Dashboard({ data }) {
                       });
                   }}
                 >
-                  {ranked && <div className="rank">
-                    <span>RANK 0{i + 1}</span>
-                    <span className="score">
-                      <Sparkles size={13} /> AI 점수 <b>{s.score}</b>
-                    </span>
-                  </div>}
-                  <div className="stockName">
-                    <Logo symbol={s.symbol} />
-                    <div>
-                      <NewsOutlook stock={s}/><h3>{s.name}</h3>
-                      <small>
-                        {s.symbol} · {s.exchange || (s.currency === "KRW" ? "KOSPI" : "NASDAQ")}
-                      </small>
-                    </div>
-                  </div>
-                  <div className="price">
+                  {ranked && <span className="rankNo">{i + 1}</span>}
+                  <Logo symbol={s.symbol} name={s.name} />
+                  <span className="rowMain">
+                    <NewsOutlook stock={s}/><b>{s.name}</b>
+                    <small>
+                      {s.symbol} · {s.exchange || (s.currency === "KRW" ? "KOSPI" : "NASDAQ")}
+                      {ranked && ` · AI 점수 ${s.score}`}
+                      {s.composite?.total != null && ` · 종합 ${fmt(s.composite.total, 1)}점`}
+                    </small>
+                    {s.reason && <small className="rowReason">{s.reason}</small>}
+                  </span>
+                  <span className="rowPrice">
                     <strong>{price(s.price, s.currency)}</strong>
                     <Change value={s.change} />
-                  </div>
-                  {s.reason && <p>{s.reason}</p>}
-                  {s.source && <p>{s.source} 일별시세 기준</p>}
-                  <div className="cardfoot">
-                    <span>{s.bars.at(-1).date} 종가</span>
-                    <b>
-                      상세 분석 <ChevronRight size={14} />
-                    </b>
-                  </div>
+                    <small>{s.bars.at(-1).date} 종가</small>
+                  </span>
+                  <ChevronRight className="rowArrow" size={18} />
                 </button>
               ))}
             </div>
