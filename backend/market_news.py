@@ -1,6 +1,7 @@
 """Fetch publisher feeds and Naver News articles, then summarize their reported text."""
 import logging
 import re
+import time
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -17,10 +18,23 @@ NAVER_SECTION = "https://news.naver.com/section/101"
 AGENT = {"User-Agent": "Mozilla/5.0"}
 
 
+TRANSIENT = {429, 500, 502, 503, 504}
+ATTEMPTS = 3
+
+
 def fetch(url, **kwargs):
-    response = requests.get(url, headers=AGENT, timeout=12, **kwargs)
-    response.raise_for_status()
-    return response
+    """GET with short backoff for rate limits, server errors and dropped connections."""
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            response = requests.get(url, headers=AGENT, timeout=12, **kwargs)
+        except (requests.Timeout, requests.ConnectionError):
+            if attempt == ATTEMPTS:
+                raise
+        else:
+            if response.status_code not in TRANSIENT or attempt == ATTEMPTS:
+                response.raise_for_status()
+                return response
+        time.sleep(1.5 * attempt)
 
 
 def summarize(text):
