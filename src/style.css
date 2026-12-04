@@ -908,6 +908,191 @@ main a,
   font-size: 14px;
 }
 
+/* Plain-Korean explanations & beginner guide */
+.marketHint {
+  display: block;
+  font-size: 12px;
+  color: var(--faint);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+.gaugeExplain {
+  grid-column: 1 / -1;
+  order: 5;
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--body);
+  line-height: 1.5;
+}
+.chartLegend {
+  margin: 8px 2px 0;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.easyBox {
+  background: var(--tint);
+  border-radius: 14px;
+  padding: 13px 15px;
+  margin: 10px 0 14px;
+}
+.easyBox > b {
+  display: block;
+  color: var(--accent);
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.easyBox ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 5px;
+}
+.easyBox li {
+  font-size: 13.5px;
+  color: var(--ink);
+  margin: 0;
+  line-height: 1.5;
+}
+.easyBox p {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.helpToggle {
+  background: var(--subtle);
+  border-radius: 12px;
+  padding: 10px 13px;
+  margin: 10px 0 12px;
+}
+.helpToggle summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--accent);
+  list-style: none;
+}
+.helpToggle summary::-webkit-details-marker {
+  display: none;
+}
+.helpToggle ul {
+  margin: 8px 0 0;
+  padding-left: 1.15rem;
+}
+.helpToggle li {
+  font-size: 13px;
+  line-height: 1.55;
+  margin-bottom: 5px;
+}
+.helpBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 6px 0 10px;
+}
+.helpChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 11px;
+}
+.helpChip[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.metricCards {
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+}
+.metricCards .metricRead {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--body);
+  line-height: 1.45;
+  word-break: keep-all;
+}
+.metricCards .metricDesc {
+  margin: 5px 0 0;
+  padding-top: 5px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  color: var(--muted);
+  line-height: 1.45;
+  word-break: keep-all;
+}
+.guideGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+.guideCard {
+  padding: 20px 22px;
+}
+.guideCard h3 {
+  margin: 0 0 10px;
+  font-size: 17px;
+  color: var(--ink);
+}
+.guideCard ul {
+  margin: 0;
+  padding-left: 1.15rem;
+  display: grid;
+  gap: 6px;
+}
+.guideCard li {
+  font-size: 14px;
+  color: var(--body);
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.glossary {
+  padding: 22px;
+}
+.glossary h3 {
+  margin: 18px 0 10px;
+  font-size: 16px;
+  color: var(--accent);
+}
+.glossary h3:first-child {
+  margin-top: 0;
+}
+.glossary dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 10px;
+}
+.glossary dl > div {
+  background: var(--subtle);
+  border-radius: 14px;
+  padding: 12px 14px;
+}
+.glossary dt {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+.glossary dd {
+  margin: 0;
+  font-size: 13px;
+  color: var(--body);
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
 /* Dialog: bottom sheet on phones */
 .stockDialog {
   width: min(900px, 94vw);

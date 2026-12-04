@@ -1,11 +1,22 @@
 import React, { useEffect, useRef, useState } from "react";
 import { buyRanking } from "./top-pick.js";
 import { valueRanking } from "./value-pick.js";
+import {
+  FACTOR_HELP,
+  GUIDE,
+  MARKET_HELP,
+  METRIC_HELP,
+  TECH_HELP,
+  easySummary,
+  planHelp,
+  sentimentHelp,
+} from "./explain.js";
 import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import {
   Activity,
   AudioLines,
+  BookOpen,
   CalendarDays,
   ChartNoAxesCombined,
   ChevronRight,
@@ -113,6 +124,7 @@ function Sentiment({ score }) {
         <small> / 100</small>
       </strong>
       <label>{score >= 60 ? "낙관" : score < 40 ? "비관" : "중립"}</label>
+      <p className="gaugeExplain">{sentimentHelp(score)}</p>
     </div>
   );
 }
@@ -203,15 +215,21 @@ function CandleChart({ bars, count }) {
 }
 function TradeReport({ stock }) {
   const plan = stock.plan;
+  const summary = easySummary(stock);
+  const glossary = planHelp(stock);
   if (!plan) return <p>이전 리포트입니다. 다음 시세 수집 후 가격별 산출 근거가 표시됩니다.</p>;
   const levels = [
-    ["매수가", plan.entry, "20일 이동평균선 재접근 시 검토"],
-    ["손절가", plan.stop, "매수가 − 14일 ATR × 1.5"],
-    ["매도가", plan.sell, "최근 20거래일 장중 최고가"],
+    ["매수가", plan.entry, "최근 한 달 평균선(20일선) 근처"],
+    ["손절가", plan.stop, "손해를 줄이는 기준 (하루 변동폭 × 1.5 아래)"],
+    ["매도가", plan.sell, "최근 한 달 중 가장 높았던 가격"],
   ];
   return <>
     <small>{plan.date || stock.bars.at(-1).date} 종가 기준 · 다음 거래일 시나리오</small>
-    <h3>{plan.eligible ? "조건부 매수 검토" : "관망"}</h3>
+    <h3>{plan.eligible ? "조건부 매수 검토" : "관망 (지켜보기)"}</h3>
+    {summary.length > 0 && <div className="easyBox">
+      <b>쉽게 한눈에 보기</b>
+      <ul>{summary.map(line => <li key={line}>{line}</li>)}</ul>
+    </div>}
     <b>{plan.eligible ? "추천 이유" : "관망 이유"}</b>
     <p>{plan.reason}</p>
     {plan.entry != null && <>
@@ -219,8 +237,17 @@ function TradeReport({ stock }) {
         <div key={label}><small>{plan.eligible ? "추천" : "참고"} {label}</small>
           <strong>{price(value, stock.currency)}</strong><small>{basis}</small></div>
       )}</div>
-      <p>14일 ATR {price(plan.atr, stock.currency)} · 손익비 {fmt(plan.ratio)}배</p>
+      <p>하루 평균 변동폭(14일 ATR) {price(plan.atr, stock.currency)} · 손익비 {fmt(plan.ratio)}배</p>
       <ul>{plan.evidence.map(line => <li key={line}>{line}</li>)}</ul>
+      {glossary && <details className="helpToggle">
+        <summary><CircleHelp size={14} /> 매수가·손절가·매도가·손익비가 무슨 뜻인가요?</summary>
+        <ul>
+          <li>{glossary.entry}</li>
+          <li>{glossary.stop}</li>
+          <li>{glossary.sell}</li>
+          <li>{glossary.ratio}</li>
+        </ul>
+      </details>}
       <p>{plan.eligible ? "매수가 부근에서 지지를 확인하는 조건입니다. 가격이 도달하지 않으면 진입을 보류합니다." : "위 가격은 관망 사유를 점검하기 위한 참고 시나리오입니다."} 시초가 갭과 거래 비용에 따라 실제 손익은 달라질 수 있습니다.</p>
     </>}
     {stock.reason && <p><b>선정 의견</b> {stock.reason}</p>}
@@ -235,34 +262,55 @@ const plain = (v, suffix = "", digits = 2) => (v == null ? "-" : fmt(v, digits) 
 const FACTORS = {trend: "추세", momentum: "모멘텀", flow: "거래·수급", risk: "변동성 안정", reward: "손익비", valuation: "밸류에이션"};
 function KeyMetrics({ stock }) {
   const m = stock.metrics, f = stock.valuation, c = stock.composite;
+  const [showHelp, setShowHelp] = useState(false);
   if (!m) return <p>이 리포트에는 세부 수치가 없습니다. 다음 시세 수집 후 표시됩니다.</p>;
   const groups = [
-    ["수익률", [["20거래일", pct(m.ret20)], ["60거래일", pct(m.ret60)], ["120거래일", pct(m.ret120)]]],
-    ["추세·위치", [["20일선 이격", pct(m.distMa20)], ["60일선 이격", pct(m.distMa60)], ["20일선 5일 기울기", pct(m.slopeMa20)],
-      ["52주 고점 대비", pct(m.fromHigh52)], ["52주 범위 내 위치", plain(m.rangePos52, "%", 0)]]],
-    ["모멘텀", [["MACD 히스토그램", plain(m.macdHist)], ["볼린저 %B", plain(m.percentB, "%", 0)], ["스토캐스틱 %K", plain(m.stochK, "", 0)], ["밴드폭", plain(m.bandwidth, "%")]]],
-    ["변동성·수급", [["ATR(14) / 종가", plain(m.atrPct, "%")], ["20일 연환산 변동성", plain(m.volatility20, "%")], ["60일 최대 낙폭", pct(m.drawdown60)],
-      ["거래량 / 20일 평균", plain(m.volumeRatio, "배")], ["20일 상승일 거래량 비중", plain(m.upVolumeShare, "%", 0)]]],
+    ["수익률", [["ret20", m.ret20, pct(m.ret20)], ["ret60", m.ret60, pct(m.ret60)], ["ret120", m.ret120, pct(m.ret120)]]],
+    ["추세·위치", [["distMa20", m.distMa20, pct(m.distMa20)], ["distMa60", m.distMa60, pct(m.distMa60)], ["slopeMa20", m.slopeMa20, pct(m.slopeMa20)],
+      ["fromHigh52", m.fromHigh52, pct(m.fromHigh52)], ["rangePos52", m.rangePos52, plain(m.rangePos52, "%", 0)]]],
+    ["모멘텀", [["macdHist", m.macdHist, plain(m.macdHist)], ["percentB", m.percentB, plain(m.percentB, "%", 0)], ["stochK", m.stochK, plain(m.stochK, "", 0)], ["bandwidth", m.bandwidth, plain(m.bandwidth, "%")]]],
+    ["변동성·수급", [["atrPct", m.atrPct, plain(m.atrPct, "%")], ["volatility20", m.volatility20, plain(m.volatility20, "%")], ["drawdown60", m.drawdown60, pct(m.drawdown60)],
+      ["volumeRatio", m.volumeRatio, plain(m.volumeRatio, "배")], ["upVolumeShare", m.upVolumeShare, plain(m.upVolumeShare, "%", 0)]]],
   ];
-  if (f) groups.push(["밸류에이션·재무", [["PER", plain(f.per, "배")], ["추정 PER", plain(f.forwardPer, "배")], ["PBR", plain(f.pbr, "배")],
-    ["ROE(EPS/BPS)", plain(f.roe, "%", 1)], ["배당수익률", plain(f.dividendYield, "%")], ["시가총액", f.marketCap ?? "-"], ["외국인 소진율", plain(f.foreignRate, "%")]]]);
+  if (f) groups.push(["밸류에이션·재무", [["per", f.per, plain(f.per, "배")], ["forwardPer", f.forwardPer, plain(f.forwardPer, "배")], ["pbr", f.pbr, plain(f.pbr, "배")],
+    ["roe", f.roe, plain(f.roe, "%", 1)], ["dividendYield", f.dividendYield, plain(f.dividendYield, "%")], ["marketCap", f.marketCap, f.marketCap ?? "-"], ["foreignRate", f.foreignRate, plain(f.foreignRate, "%")]]]);
   return <>
     {c && <div className="composite">
       <div className="compositeTotal"><small>종합 점수</small><strong>{c.total == null ? "-" : fmt(c.total, 1)}</strong><small>/ 100</small></div>
-      <div className="factorBars">{Object.entries(FACTORS).map(([key, label]) => <div key={key}>
+      <div className="factorBars">{Object.entries(FACTORS).map(([key, label]) => <div key={key} title={FACTOR_HELP[key]?.[1]}>
         <span>{label}</span>
         <meter min="0" max="100" value={c.factors[key] ?? 0} aria-label={label} />
         <b>{c.factors[key] == null ? "자료 없음" : fmt(c.factors[key], 0)}</b></div>)}</div>
       {c.notes?.length > 0 && <p className="muted">{c.notes.join(" · ")}</p>}
     </div>}
+    <div className="helpBar">
+      <small>각 숫자 아래에 쉬운 한 줄 설명이 붙어 있어요.</small>
+      <button type="button" className="helpChip" aria-pressed={showHelp} onClick={() => setShowHelp(v => !v)}>
+        <CircleHelp size={14} /> {showHelp ? "용어 뜻 접기" : "용어 뜻 모두 보기"}
+      </button>
+    </div>
+    {showHelp && c && <div className="easyBox">
+      <b>종합 점수 6가지 항목 뜻</b>
+      <ul>{Object.entries(FACTOR_HELP).map(([key, [name, desc]]) => <li key={key}><b>{name}</b>: {desc}</li>)}</ul>
+    </div>}
     {groups.map(([title, rows]) => <section className="metricGroup" key={title}><b>{title}</b>
-      <div className="metrics">{rows.map(([label, value]) => <div key={label}><small>{label}</small><b>{value}</b></div>)}</div></section>)}
+      <div className="metrics metricCards">{rows.map(([key, raw, display]) => {
+        const info = METRIC_HELP[key];
+        const reading = raw != null && info?.read ? info.read(raw) : null;
+        return <div key={key}>
+          <small>{info?.label ?? key}</small>
+          <b>{display}</b>
+          {reading && <p className="metricRead">{reading}</p>}
+          {showHelp && info?.help && <p className="metricDesc">{info.help}</p>}
+        </div>;
+      })}</div></section>)}
     <small>종합 점수는 추세 25%·모멘텀 20%·밸류에이션 20%·변동성 15%·거래 10%·손익비 10% 가중 평균이며 백테스트로 검증하지 않은 상대 비교용 기준입니다. 자료가 없는 요소는 제외하고 재정규화합니다.</small>
   </>;
 }
 function Detail({ s, id = "detail" }) {
   const [count, setCount] = useState(20),
-    [tab, setTab] = useState("분석 리포트");
+    [tab, setTab] = useState("분석 리포트"),
+    [showTechHelp, setShowTechHelp] = useState(false);
   const ind = s.indicators;
   return (
     <section className="detail panel" id={id}>
@@ -297,28 +345,35 @@ function Detail({ s, id = "detail" }) {
             </div>
           </div>
           <CandleChart bars={s.bars} count={count} />
+          <p className="chartLegend">
+            <span className="up">■ 빨간 막대</span>: 시작가보다 올라서 마감 · <span className="down">■ 파란 막대</span>: 내려서 마감 · 위아래 선: 그날 최고가~최저가
+          </p>
         </div>
         <div className="report">
           {tab === "핵심 수치" ? (
             <KeyMetrics stock={s} />
           ) : tab === "기술 지표" ? (
-            <div className="metrics">
-              {Object.entries({
-                ma5: "MA 5",
-                ma20: "MA 20",
-                ma60: "MA 60",
-                rsi: "RSI 14",
-                macd: "MACD",
-                signal: "시그널",
-                upper: "밴드 상단",
-                lower: "밴드 하단",
-              }).map(([k, v]) => (
-                <div key={k}>
-                  <small>{v}</small>
-                  <b>{fmt(ind[k])}</b>
-                </div>
-              ))}
-            </div>
+            <>
+              <div className="helpBar">
+                <small>차트 숫자를 쉬운 말로 풀어드려요.</small>
+                <button type="button" className="helpChip" aria-pressed={showTechHelp} onClick={() => setShowTechHelp(v => !v)}>
+                  <CircleHelp size={14} /> {showTechHelp ? "용어 뜻 접기" : "용어 뜻 보기"}
+                </button>
+              </div>
+              <div className="metrics metricCards">
+                {Object.entries(TECH_HELP).map(([k, info]) => {
+                  const reading = ind[k] != null && info.read ? info.read(ind[k], s.price, ind) : null;
+                  return (
+                    <div key={k}>
+                      <small>{info.label}</small>
+                      <b>{fmt(ind[k])}</b>
+                      {reading && <p className="metricRead">{reading}</p>}
+                      {showTechHelp && <p className="metricDesc">{info.help}</p>}
+                    </div>
+                  );
+                })}
+              </div>
+            </>
           ) : (
             <TradeReport stock={s} />
           )}
@@ -443,7 +498,7 @@ function Recommendations({ data, pickLabel }) {
       <div className="buyRanking valuePick">
         <b>업종 대비 저평가 순위</b>
         {values.length > 0 ? <>
-          <small>동종 후보 PER 중앙값 대비</small>
+          <small>같은 업종 평균보다 주가가 싼 순서 (PER 기준)</small>
           <ol>{values.map(({stock, gap}, i) => <li key={stock.symbol}>
             <button onClick={() => open(stock)}><span>{i + 1}위</span> {stock.name} <small>{fmt(gap * 100, 1)}% 낮음</small></button>
           </li>)}</ol>
@@ -455,11 +510,11 @@ function Recommendations({ data, pickLabel }) {
         <button onClick={() => dialog.current.close()}>닫기</button></div>
       {stock && <>
         <p>{[stock.symbol, stock.exchange, stock.sector, stock.business].filter(Boolean).join(" · ")}</p>
-        {value && <section>
-          <h3>저평가 후보 선정 근거</h3>
-          <p>같은 시장·업종의 다른 흑자 후보 {value.peers}곳의 PER 중앙값은 {fmt(value.median)}배입니다.
-            이 회사의 PER은 {fmt(value.stock.valuation.per)}배로, 중앙값보다 {fmt(value.gap * 100, 1)}% 낮습니다.</p>
-          <small>네이버증권 지표 조회 {new Date(value.stock.valuation.observedAt).toLocaleDateString("ko-KR", {timeZone:"Asia/Seoul"})} · <a href={value.stock.valuation.sourceUrl} target="_blank" rel="noreferrer">지표 원문</a></small>
+        {value && <section className="easyBox">
+          <b>저평가 후보 선정 근거 (쉽게 보기)</b>
+          <p>같은 시장·업종의 다른 흑자 회사 {value.peers}곳은 보통 1년 이익의 {fmt(value.median)}배(PER 중앙값) 가격에 거래돼요.
+            이 회사는 {fmt(value.stock.valuation.per)}배라서 업종 평균보다 {fmt(value.gap * 100, 1)}% 더 싸게 거래되는 편이에요.</p>
+          <small>PER이 낮을수록 버는 돈에 비해 가격이 싸다는 뜻이에요 · 네이버증권 {new Date(value.stock.valuation.observedAt).toLocaleDateString("ko-KR", {timeZone:"Asia/Seoul"})} 조회 · <a href={value.stock.valuation.sourceUrl} target="_blank" rel="noreferrer">지표 원문</a></small>
         </section>}
         {stock.price != null && <p>최근 종가 <strong>{price(stock.price, stock.currency)}</strong> {Number.isFinite(stock.change) && <Change value={stock.change}/>}</p>}
         {stock.bars?.length > 0 && stock.indicators ? <Detail key={symbol} id="recommendation-detail" s={stock}/> : <p>상세 시세 자료가 없습니다.</p>}
@@ -467,6 +522,42 @@ function Recommendations({ data, pickLabel }) {
       </>}
     </dialog>, document.body)}
   </>;
+}
+function GuidePage() {
+  return (
+    <div className="guideWrap">
+      <div className="sectionHead">
+        <h2><BookOpen /> 처음 보는 분을 위한 쉬운 설명</h2>
+        <small>어려운 주식 용어를 일상 말로 풀었어요</small>
+      </div>
+      <div className="guideGrid">
+        {GUIDE.map(([question, answers]) => (
+          <article className="panel guideCard" key={question}>
+            <h3>{question}</h3>
+            <ul>{answers.map(line => <li key={line}>{line}</li>)}</ul>
+          </article>
+        ))}
+      </div>
+      <div className="sectionHead">
+        <h2><CircleHelp /> 화면에 나오는 숫자·용어 사전</h2>
+        <small>모르는 용어가 나오면 여기에서 찾아보세요</small>
+      </div>
+      <section className="panel glossary">
+        <h3>종합 점수 6가지 항목</h3>
+        <dl>{Object.entries(FACTOR_HELP).map(([k, [name, desc]]) => (
+          <div key={k}><dt>{name}</dt><dd>{desc}</dd></div>
+        ))}</dl>
+        <h3>기술 지표 (차트 용어)</h3>
+        <dl>{Object.entries(TECH_HELP).map(([k, info]) => (
+          <div key={k}><dt>{info.label}</dt><dd>{info.help}</dd></div>
+        ))}</dl>
+        <h3>핵심 수치 · 재무 용어</h3>
+        <dl>{Object.entries(METRIC_HELP).map(([k, info]) => (
+          <div key={k}><dt>{info.label}</dt><dd>{info.help}</dd></div>
+        ))}</dl>
+      </section>
+    </div>
+  );
 }
 function Dashboard({ data }) {
   const koreanDay = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Seoul"});
@@ -507,6 +598,13 @@ function Dashboard({ data }) {
               <Newspaper />
               시장 뉴스
             </button>
+            <button
+              className={page === "guide" ? "active" : ""}
+              onClick={() => setPage("guide")}
+            >
+              <BookOpen />
+              쉬운 가이드
+            </button>
           </nav>
           <span className="headerStatus">
             <i />
@@ -522,7 +620,7 @@ function Dashboard({ data }) {
         </div>
         <div className="titleRow">
           <div className="dashboardHeading">
-            <h1>{page === "desk" ? "마켓 대시보드" : "시장 뉴스"}</h1>
+            <h1>{page === "desk" ? "마켓 대시보드" : page === "news" ? "시장 뉴스" : "쉬운 용어 가이드"}</h1>
           </div>
           <div className="date">
             <CalendarDays size={16} />
@@ -531,14 +629,18 @@ function Dashboard({ data }) {
         </div>
         {page === "desk" && <Recommendations data={data} pickLabel={pickLabel}/>}
         <p className="subtitle">
-          {data.demo ? "데모 모드입니다. 모든 가격·추천은 가상의 예시입니다." : page === "desk" && !ranked
+          {page === "guide"
+            ? "주식을 처음 보거나 용어가 낯설어도 숫자를 이해할 수 있도록 쉽게 정리했어요."
+            : data.demo ? "데모 모드입니다. 모든 가격·추천은 가상의 예시입니다." : page === "desk" && !ranked
             ? "최근 마감 종가와 기술지표 · AI 추천 미생성" : page === "desk"
             ? "글로벌 시장 흐름과 AI가 선별한 오늘의 투자 시그널"
             : "최근 24시간 동안 수집된 글로벌 증시 주요 헤드라인"}
         </p>
         {data.publishedAt && <p className="subtitle published">최근 갱신 {new Date(data.publishedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})} KST · 매일 오전 8:00 수집 · 8:30 게시 예정</p>}
         </section>
-        {page === "news" ? (
+        {page === "guide" ? (
+          <GuidePage />
+        ) : page === "news" ? (
           <section className="panel news">
             <h2>
               <Newspaper /> 미국·네이버 뉴스 요약
@@ -586,6 +688,7 @@ function Dashboard({ data }) {
                     </span>
                     {m.name}
                   </div>
+                  {MARKET_HELP[m.symbol] && <small className="marketHint">{MARKET_HELP[m.symbol]}</small>}
                   <strong>{fmt(m.price)}</strong>
                   <Change value={m.change} />
                   <Spark bars={m.bars} change={m.change} id={"m" + i} />
