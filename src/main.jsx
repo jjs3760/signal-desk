@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { buyRanking } from "./top-pick.js";
+import { buyRanking, dailyThree, marketReport } from "./top-pick.js";
 import { valueRanking } from "./value-pick.js";
 import {
   FACTOR_HELP,
@@ -467,10 +467,10 @@ function ThemePicker() {
     </div>
   );
 }
-function Recommendations({ data, pickLabel }) {
-  const ranking = buyRanking(data);
+function Recommendations({ data, marketData, pickLabel, currency, changeMarket }) {
+  const ranking = buyRanking(marketData);
   const first = ranking[0];
-  const values = valueRanking(data.universe);
+  const values = valueRanking(marketData.universe);
   const dialog = useRef(null);
   const [symbol, setSymbol] = useState(null);
   const value = values.find(entry => entry.stock.symbol === symbol);
@@ -482,12 +482,24 @@ function Recommendations({ data, pickLabel }) {
     dialog.current.showModal();
   }
   return <>
-    <div className="recommendations">
-      <div className="headlinePick">
-        <small>{pickLabel}</small>
-        {first ? <><button onClick={() => open(first.stock)}>{first.stock.name} <ChevronRight size={18}/></button>
-          <small>{first.method} 1위 · {first.value}</small></> : <strong>해당 종목 없음</strong>}
-      </div>
+    <h2 className="dailyTitle">{pickLabel}</h2>
+    <div className="recommendations pairedCards dailyPicks">
+      {[["KRW", "한국 주식"], ["USD", "미국 주식"]].map(([code, label]) => {
+        const rows = dailyThree(marketReport(data, code));
+        return <section className="buyRanking" key={code} aria-label={label}>
+          <b>{label}</b>
+          {rows.length ? <ol>{rows.map(({stock, method, value}, i) =>
+            <li key={stock.symbol}><button onClick={() => open(stock)}>
+              <span>{i + 1}위</span> {stock.name} <small>{method} · {value}</small>
+            </button></li>)}</ol> : <p>비교 가능한 종목이 없습니다.</p>}
+        </section>;
+      })}
+    </div>
+    <div className="segments marketPicker" role="group" aria-label="매수·저평가 순위 시장">
+      {[["KRW", "한국 주식"], ["USD", "미국 주식"]].map(([code, label]) =>
+        <button key={code} aria-pressed={currency === code} onClick={() => changeMarket(code)}>{label}</button>)}
+    </div>
+    <div className="recommendations pairedCards">
       <div className="buyRanking">
         <b>매수 추천 순위</b>{first && <small>{first.method} 기준</small>}
         {first ? <ol>{ranking.map(({stock, value}, i) =>
@@ -564,10 +576,8 @@ function Dashboard({ data }) {
   const pickLabel = data.demo ? "예시 추천주" : koreanDay.format(new Date(data.asOf)) === koreanDay.format(new Date()) ? "오늘의 추천주" : "최근 리포트 추천주";
   const [currency, setCurrency] = useState("KRW");
   const marketName = currency === "KRW" ? "한국 주식" : "미국 주식";
-  const inMarket = s => (s.currency ?? (/\.(KS|KQ)$/.test(s.symbol) ? "KRW" : "USD")) === currency;
-  const marketStocks = data.stocks.filter(inMarket);
-  const ranked = (data.ranked ?? true) && marketStocks.some(s => Number.isFinite(s.score));
-  const marketData = {...data, ranked, stocks: marketStocks, universe: data.universe?.filter(inMarket)};
+  const marketData = marketReport(data, currency);
+  const {stocks: marketStocks, ranked} = marketData;
   const [selected, select] = useState(0),
     [page, setPage] = useState("desk");
   const time = new Date(data.asOf),
@@ -632,13 +642,8 @@ function Dashboard({ data }) {
             {date}
           </div>
         </div>
-        {page === "desk" && <>
-          <div className="segments marketPicker" role="group" aria-label="추천 시장">
-            {[["KRW", "한국 주식"], ["USD", "미국 주식"]].map(([code, label]) =>
-              <button key={code} aria-pressed={currency === code} onClick={() => {setCurrency(code); select(0);}}>{label}</button>)}
-          </div>
-          <Recommendations key={currency} data={marketData} pickLabel={pickLabel}/>
-        </>}
+        {page === "desk" && <Recommendations data={data} marketData={marketData} pickLabel={pickLabel}
+          currency={currency} changeMarket={code => {setCurrency(code); select(0);}}/>}
         <p className="subtitle">
           {page === "guide"
             ? "주식을 처음 보거나 용어가 낯설어도 숫자를 이해할 수 있도록 쉽게 정리했어요."

@@ -1281,3 +1281,10 @@ footer svg {
   }
 }
 .marketPicker { width: fit-content; margin-top: 12px; }
+.dailyTitle { margin-top: 18px; }
+.recommendations.pairedCards { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 10px; }
+.recommendations.pairedCards .buyRanking { grid-column: auto; }
+.dailyPicks li button small { text-align: right; }
+@media (max-width: 650px) {
+  .recommendations.pairedCards { grid-template-columns: 1fr; }
+}

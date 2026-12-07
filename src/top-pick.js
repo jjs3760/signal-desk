@@ -1,5 +1,27 @@
 const composite = stock => stock.composite?.total;
 
+export function marketReport(data, currency) {
+  const matches = s => (s.currency ?? (/\.(KS|KQ)$/.test(s.symbol) ? "KRW" : "USD")) === currency;
+  const stocks = data.stocks.filter(matches);
+  return {...data, stocks, universe: data.universe?.filter(matches),
+    ranked: (data.ranked ?? true) && stocks.some(s => Number.isFinite(s.score))};
+}
+
+export function dailyThree(report) {
+  const ranked = buyRanking(report);
+  const chosen = new Set(ranked.map(row => row.stock.symbol));
+  const watch = (report.universe ?? report.stocks)
+    .filter(s => !chosen.has(s.symbol) && Number.isFinite(s.price) &&
+      (Number.isFinite(composite(s)) || Number.isFinite(s.plan?.ratio)))
+    .sort((a, b) => (composite(b) ?? -1) - (composite(a) ?? -1) ||
+      (b.plan?.ratio ?? 0) - (a.plan?.ratio ?? 0) || a.symbol.localeCompare(b.symbol))
+    .slice(0, 3 - ranked.length)
+    .map(stock => Number.isFinite(composite(stock))
+      ? {stock, method: "관심 후보 · 종합 점수", value: `${composite(stock).toFixed(1)}점`}
+      : {stock, method: "관심 후보 · 손익비", value: `${stock.plan.ratio.toFixed(2)}배`});
+  return [...ranked, ...watch];
+}
+
 export function buyRanking(data) {
   if (data.ranked ?? true) {
     const scored = data.stocks.filter(stock => Number.isFinite(stock.score))
