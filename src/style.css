@@ -1288,3 +1288,8 @@ footer svg {
 @media (max-width: 650px) {
   .recommendations.pairedCards { grid-template-columns: 1fr; }
 }
+
+.reviewPrompt { margin-top: 16px; padding: 20px; }
+.reviewPrompt h3 { margin: 0 0 12px; }
+.reviewPrompt textarea { display: block; box-sizing: border-box; width: 100%; resize: vertical; padding: 12px; margin-bottom: 10px; font: inherit; line-height: 1.6; color: var(--ink); background: var(--subtle); border: 1px solid var(--border); border-radius: 8px; }
+.reviewPrompt small { margin-inline-start: 10px; }

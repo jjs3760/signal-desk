@@ -402,8 +402,42 @@ function NewsOutlook({stock, details = false}) {
     <p>{signal.evidence}</p><small>{date(signal.publishedAt)} 기사 · {date(expiry)} KST까지</small>
     <p><a href={signal.url} target="_blank" rel="noreferrer">{signal.source} 원문 보기</a></p></div>;
 }
-function CompanyNews({stock}) {
-  return <section className="panel news"><h2><Newspaper/> {stock.name} 관련 뉴스</h2>
+function ReviewPrompt({ stock, demo }) {
+  const field = useRef(null);
+  const [message, setMessage] = useState("");
+  const metric = (value, unit = "") => Number.isFinite(value) ? fmt(value) + unit : "자료 없음";
+  const v = stock.valuation;
+  const prompt = [
+    `${stock.name} (${stock.symbol})에 대해 독립적으로 분석하고 한국어로 답해 주세요.`,
+    demo && "아래 자료는 가상 예시입니다. 실제 시세와 구분해 주세요.",
+    [stock.exchange, stock.sector, stock.business].filter(Boolean).join(" · "),
+    `거래일 ${stock.bars?.at(-1)?.date ?? "자료 없음"} · 종가 ${metric(stock.price, " " + (stock.currency ?? ""))} · 전일 대비 ${metric(stock.change, "%")}`,
+    `RSI ${metric(stock.indicators?.rsi)} · 20거래일 수익률 ${metric(stock.metrics?.ret20, "%")}`,
+    `PER ${metric(v?.per, "배")} · PBR ${metric(v?.pbr, "배")} · ROE ${metric(v?.roe, "%")}`,
+    stock.sourceUrl && `시세 출처 ${stock.sourceUrl}`,
+    v?.sourceUrl && `재무 지표 출처 ${v.sourceUrl} (조회일 ${v.observedAt ?? "미상"})`,
+    "최신 공시와 실적을 확인하고 같은 시장·업종의 경쟁사와 비교해 주세요. 상승 근거와 하락 위험을 각각 제시하고, 본인의 결론에 대한 가장 강한 반론도 검토해 주세요.",
+    "사실과 추정을 구분하고 확인한 자료의 날짜와 원문 링크를 적어 주세요. 확인할 수 없는 수치는 추측하지 마세요. 마지막에 판단과 그 판단을 바꿀 조건을 짧게 요약해 주세요.",
+  ].filter(Boolean).join("\n");
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setMessage("복사했습니다.");
+    } catch {
+      field.current.focus();
+      field.current.select();
+      setMessage("선택된 내용을 직접 복사해 주세요.");
+    }
+  }
+  return <section className="panel reviewPrompt">
+    <h3>다른 AI에 의견 묻기</h3>
+    <textarea ref={field} aria-label={stock.name + " 분석 프롬프트"} readOnly value={prompt} rows={5}/>
+    <button type="button" className="helpChip" onClick={copy}>프롬프트 복사</button>
+    <small role="status">{message}</small>
+  </section>;
+}
+function CompanyNews({stock, demo}) {
+  return <><section className="panel news"><h2><Newspaper/> {stock.name} 관련 뉴스</h2>
     <small>최근 7일 · 최대 3건</small>
     <NewsOutlook stock={stock} details/>
     {stock.news?.length ? stock.news.map(n => <article key={n.url}>
@@ -411,7 +445,7 @@ function CompanyNews({stock}) {
       <h3><a href={n.url} target="_blank" rel="noreferrer">{n.title}</a></h3>
       {n.summary && <p lang={n.language}>{n.summary}</p>}
     </article>) : <p>{stock.newsError ? "뉴스를 불러오지 못했습니다." : "최근 7일 동안 수집된 관련 기사가 없습니다."}</p>}
-  </section>;
+  </section><ReviewPrompt key={stock.symbol} stock={stock} demo={demo}/></>;
 }
 function relativeVolume(stock) {
   const bars = stock.bars?.slice(-21);
@@ -419,7 +453,7 @@ function relativeVolume(stock) {
   const average = bars.slice(0, -1).reduce((sum, b) => sum + b.volume, 0) / 20;
   return average > 0 ? bars[20].volume / average : null;
 }
-function SectorDirectory({universe}) {
+function SectorDirectory({universe, demo}) {
   const sectors = [...new Set(universe.map(s => s.sector))];
   const [sector, setSector] = useState(null);
   const [symbol, select] = useState(null);
@@ -448,7 +482,7 @@ function SectorDirectory({universe}) {
           <small>{ratio != null ? `거래량 ${fmt(ratio)}배` : "거래량 비교 보류"} · 뉴스 {s.news?.length || 0}건</small></span>
       </button>)}</div></>}
     {stock && <div id="sector-report">{stock.plan ? <Detail id="sector-chart" key={stock.symbol} s={stock}/> :
-      <p>{stock.name}의 마감 시세를 확인하지 못해 가격 분석을 보류했습니다.</p>}<CompanyNews stock={stock}/></div>}
+      <p>{stock.name}의 마감 시세를 확인하지 못해 가격 분석을 보류했습니다.</p>}<CompanyNews stock={stock} demo={demo}/></div>}
   </section>;
 }
 function ThemePicker() {
@@ -530,7 +564,7 @@ function Recommendations({ data, marketData, pickLabel, currency, changeMarket }
         </section>}
         {stock.price != null && <p>최근 종가 <strong>{price(stock.price, stock.currency)}</strong> {Number.isFinite(stock.change) && <Change value={stock.change}/>}</p>}
         {stock.bars?.length > 0 && stock.indicators ? <Detail key={symbol} id="recommendation-detail" s={stock}/> : <p>상세 시세 자료가 없습니다.</p>}
-        <CompanyNews stock={stock}/>
+        <CompanyNews stock={stock} demo={data.demo}/>
       </>}
     </dialog>, document.body)}
   </>;
@@ -713,7 +747,7 @@ function Dashboard({ data }) {
               ))}
               <Sentiment score={data.sentiment} />
             </div>
-            {data.universe && <SectorDirectory universe={data.universe}/>}
+            {data.universe && <SectorDirectory universe={data.universe} demo={data.demo}/>}
             {(ranked || !data.universe) && <><div className="sectionHead picksHead">
               <h2>
                 <Sparkles /> {marketName} · {ranked ? <>오늘의 AI 추천주 <em>TOP {marketStocks.length}</em></> : "후보 종목 종가"}
@@ -760,7 +794,7 @@ function Dashboard({ data }) {
             {marketStocks[selected] && <Detail
               key={marketStocks[selected].symbol}
               s={marketStocks[selected]}
-            />}{marketStocks[selected] && <CompanyNews stock={marketStocks[selected]}/>}</>}
+            />}{marketStocks[selected] && <CompanyNews stock={marketStocks[selected]} demo={data.demo}/>}</>}
           </>
         )}
       </main>
