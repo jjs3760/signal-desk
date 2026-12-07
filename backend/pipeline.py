@@ -138,7 +138,8 @@ def analyze(context):
     schema = {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
         k: {"type": t} for k, t in dict(symbol="STRING", score="INTEGER", reason="STRING",
         risk="STRING").items()}, "required": list(Pick.model_fields)}}
-    prompt = ("후보에서 3개를 고르고 제공된 수치와 뉴스만 근거로 한국어 추천 사유와 리스크를 작성하라. "
+    count = min(3, len(context["stocks"]))
+    prompt = (f"이 시장의 후보에서 정확히 {count}개를 고르고 제공된 수치와 뉴스만 근거로 한국어 추천 사유와 리스크를 작성하라. "
               "각 후보에는 기술지표(indicators), 세부 지표(metrics: 수익률·이동평균 이격·52주 위치·"
               "변동성·하락폭·거래량 비율), 펀더멘털(valuation: PER·PBR·ROE·배당), 매매 계획(plan), "
               "직접 계산한 종합 점수(composite: 요소별 0~100)가 있다. 요소별 수치를 종합해 비교하되 "
@@ -159,8 +160,8 @@ def analyze(context):
             raw = response.json()["candidates"][0]["content"]["parts"][-1]["text"]
             picks = [Pick.model_validate(item) for item in json.loads(raw)]
             symbols = {p.symbol for p in picks}
-            if len(picks) != 3 or len(symbols) != 3 or not symbols <= allowed:
-                raise ValueError("추천 3개 검증 실패")
+            if len(picks) != count or len(symbols) != count or not symbols <= allowed:
+                raise ValueError(f"시장별 추천 {count}개 검증 실패")
             return sorted(picks, key=lambda p: -p.score)
         except (requests.RequestException, ValueError, TypeError, KeyError, IndexError):
             if attempt == 2:
@@ -213,27 +214,26 @@ def collect(morning=False, cloud=False):
     if len(stocks) < MIN_VERIFIED_SHARE * len(universe):
         raise RuntimeError(f"검증된 후보가 {len(stocks)}/{len(universe)}개뿐이라 이전 리포트를 유지합니다.")
     articles = collect_news(now)
-    news = {"market": articles}
-    for stock in universe:
-        news[stock["symbol"]] = stock["news"]
     def summary(row):
         # News is sent once, in the separate `news` block, not repeated per stock.
         return {**{k: v for k, v in row.items() if k not in ("bars", "news")},
                 "asOf": row["bars"][-1]["date"], "recentOHLCV": row["bars"][-10:]}
     cards = []
     eligible = {s: v for s, v in stocks.items() if v["plan"]["eligible"]}
-    if len(eligible) >= 3 and os.getenv("GEMINI_API_KEY") and os.getenv("GEMINI_MODEL"):
-        try:
-            context = dict(markets=list(map(summary, markets)), stocks=list(map(summary, eligible.values())),
-                           news={"market": news["market"], **{s: news[s] for s in eligible}})
-            for pick in analyze(context):
-                stock = eligible[pick.symbol]
-                cards.append({**stock, **pick.model_dump(), "news": news[pick.symbol]})
-        except (requests.RequestException, ValueError, TypeError, KeyError, IndexError):
-            logging.exception("AI 분석 실패")
-            cards.clear()
+    if os.getenv("GEMINI_API_KEY") and os.getenv("GEMINI_MODEL"):
+        for currency in ("KRW", "USD"):
+            candidates = [s for s in eligible.values() if s["currency"] == currency]
+            if not candidates:
+                continue
+            try:
+                context = dict(markets=list(map(summary, markets)), stocks=list(map(summary, candidates)),
+                               news={"market": articles, **{s["symbol"]: s["news"] for s in candidates}})
+                for pick in analyze(context):
+                    cards.append({**eligible[pick.symbol], **pick.model_dump()})
+            except (requests.RequestException, ValueError, TypeError, KeyError, IndexError):
+                logging.exception("%s 시장 AI 분석 실패", currency)
     snapshot = dict(asOf=now.isoformat(), demo=False, source="네이버증권", markets=markets, stocks=cards or list(stocks.values()),
-                    universe=universe, ranked=bool(cards), excluded=excluded, news=news["market"],
+                    universe=universe, ranked=bool(cards), excluded=excluded, news=articles,
                     sentiment=round(sum(m["indicators"]["rsi"] for m in markets) / len(markets)))
     release = now.replace(hour=8, minute=30, second=0, microsecond=0)
     if morning:

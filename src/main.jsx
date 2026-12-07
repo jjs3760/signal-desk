@@ -562,7 +562,12 @@ function GuidePage() {
 function Dashboard({ data }) {
   const koreanDay = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Seoul"});
   const pickLabel = data.demo ? "예시 추천주" : koreanDay.format(new Date(data.asOf)) === koreanDay.format(new Date()) ? "오늘의 추천주" : "최근 리포트 추천주";
-  const ranked = data.ranked ?? true;
+  const [currency, setCurrency] = useState("KRW");
+  const marketName = currency === "KRW" ? "한국 주식" : "미국 주식";
+  const inMarket = s => (s.currency ?? (/\.(KS|KQ)$/.test(s.symbol) ? "KRW" : "USD")) === currency;
+  const marketStocks = data.stocks.filter(inMarket);
+  const ranked = (data.ranked ?? true) && marketStocks.some(s => Number.isFinite(s.score));
+  const marketData = {...data, ranked, stocks: marketStocks, universe: data.universe?.filter(inMarket)};
   const [selected, select] = useState(0),
     [page, setPage] = useState("desk");
   const time = new Date(data.asOf),
@@ -627,7 +632,13 @@ function Dashboard({ data }) {
             {date}
           </div>
         </div>
-        {page === "desk" && <Recommendations data={data} pickLabel={pickLabel}/>}
+        {page === "desk" && <>
+          <div className="segments marketPicker" role="group" aria-label="추천 시장">
+            {[["KRW", "한국 주식"], ["USD", "미국 주식"]].map(([code, label]) =>
+              <button key={code} aria-pressed={currency === code} onClick={() => {setCurrency(code); select(0);}}>{label}</button>)}
+          </div>
+          <Recommendations key={currency} data={marketData} pickLabel={pickLabel}/>
+        </>}
         <p className="subtitle">
           {page === "guide"
             ? "주식을 처음 보거나 용어가 낯설어도 숫자를 이해할 수 있도록 쉽게 정리했어요."
@@ -700,12 +711,12 @@ function Dashboard({ data }) {
             {data.universe && <SectorDirectory universe={data.universe}/>}
             {(ranked || !data.universe) && <><div className="sectionHead picksHead">
               <h2>
-                <Sparkles /> {ranked ? <>오늘의 AI 추천주 <em>TOP 3</em></> : "후보 종목 종가"}
+                <Sparkles /> {marketName} · {ranked ? <>오늘의 AI 추천주 <em>TOP {marketStocks.length}</em></> : "후보 종목 종가"}
               </h2>
               <small>{ranked ? "AI 점수순" : "동일 거래일 종가 대조"}</small>
             </div>
             <div className="panel watchlist">
-              {data.stocks.map((s, i) => (
+              {marketStocks.map((s, i) => (
                 <button
                   className="watchRow"
                   key={s.symbol}
@@ -741,10 +752,10 @@ function Dashboard({ data }) {
               ))}
             </div>
             {data.excluded?.length > 0 && <p className="subtitle">종가 확인 보류 · {data.excluded.join(", ")}</p>}
-            {data.stocks[selected] && <Detail
-              key={data.stocks[selected].symbol}
-              s={data.stocks[selected]}
-            />}{data.stocks[selected] && <CompanyNews stock={data.stocks[selected]}/>}</>}
+            {marketStocks[selected] && <Detail
+              key={marketStocks[selected].symbol}
+              s={marketStocks[selected]}
+            />}{marketStocks[selected] && <CompanyNews stock={marketStocks[selected]}/>}</>}
           </>
         )}
       </main>

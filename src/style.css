@@ -1280,3 +1280,4 @@ footer svg {
     grid-template-columns: 1fr;
   }
 }
+.marketPicker { width: fit-content; margin-top: 12px; }

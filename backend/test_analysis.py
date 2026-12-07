@@ -144,6 +144,12 @@ class AnalyzeTest(unittest.TestCase):
         self.assertEqual([p.symbol for p in picks], ["A", "B", "C"])
         self.assertEqual(calls, 1)
 
+    def test_market_with_one_candidate_accepts_one_pick(self):
+        self.context = dict(stocks=[dict(symbol="A")], markets=[], news={})
+        picks, calls = self.analyze([self.reply(["A"])])
+        self.assertEqual([p.symbol for p in picks], ["A"])
+        self.assertEqual(calls, 1)
+
     def test_invalid_symbol_is_retried_once_then_rejected(self):
         result, calls = self.analyze([self.reply(["A", "B", "Z"])] * 2)
         self.assertIsInstance(result, ValueError)
