@@ -9,6 +9,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from datetime import datetime, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
@@ -61,6 +62,10 @@ class ClosingPriceMismatch(ValueError):
     pass
 
 
+def displayed_close(value):
+    return Decimal(str(value).replace(",", "")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
 def history(symbol, name, now):
     korean = symbol.endswith((".KS", ".KQ")) or symbol in ("^KS11", "^KQ11")
     local = now.astimezone(KST if korean else ZoneInfo("America/New_York"))
@@ -91,8 +96,8 @@ def history(symbol, name, now):
     table = fetch(table_url, params={"page":1, "pageSize":60}).json()
     completed = [row for row in table if row["localTradedAt"][:10] < cutoff.isoformat()]
     last = max(completed, key=lambda row: row["localTradedAt"])
-    official_close = float(str(last["closePrice"]).replace(",", ""))
-    if last["localTradedAt"][:10] != bars[-1]["date"] or round(bars[-1]["close"], 2) != round(official_close, 2):
+    official_close = last["closePrice"]
+    if last["localTradedAt"][:10] != bars[-1]["date"] or displayed_close(bars[-1]["close"]) != displayed_close(official_close):
         raise ClosingPriceMismatch(
             f"{symbol} 네이버증권 일봉 {bars[-1]['date']} {bars[-1]['close']} / "
             f"일별시세 {last['localTradedAt'][:10]} {official_close} 불일치")

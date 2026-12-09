@@ -20,6 +20,11 @@ def bars(closes, spread=1.0):
 
 
 class IndicatorTest(unittest.TestCase):
+    def test_nasdaq_close_matches_display_precision(self):
+        close = pipeline.displayed_close(24026.105)
+        self.assertEqual(close, pipeline.displayed_close("24,026.11"))
+        self.assertNotEqual(close, pipeline.displayed_close("24,026.10"))
+
     def test_rising_series_is_overbought_with_ordered_averages(self):
         frame = pd.DataFrame({"Close": [float(100 + i) for i in range(90)]})
         result = pipeline.indicators(frame)
