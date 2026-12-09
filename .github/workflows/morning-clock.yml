@@ -1,5 +1,5 @@
 name: Start the Korean morning briefing
-run-name: ${{ inputs.day && format('Morning release {0}', inputs.day) || 'Morning release backup' }}
+run-name: ${{ inputs.slot && inputs.slot != 'morning' && format('{0} release {1}', inputs.slot, inputs.day) || inputs.day && format('Morning release {0}', inputs.day) || 'Morning release backup' }}
 on:
   schedule:
     # Allow for delayed admission to GitHub's scheduled queue (02:37 Seoul).
@@ -9,6 +9,17 @@ on:
       day:
         description: Target date in Seoul (YYYY-MM-DD)
         type: string
+
+      slot:
+        description: Release slot in Seoul
+        type: choice
+        options: [morning, noon, close]
+        default: morning
+
+env:
+  START: ${{ inputs.slot == 'noon' && '11:40' || inputs.slot == 'close' && '15:40' || '08:00' }}
+  RELEASE: ${{ inputs.slot == 'noon' && '12:00' || inputs.slot == 'close' && '16:00' || '08:30' }}
+  SLOT: ${{ inputs.slot || 'morning' }}
 
 permissions:
   actions: write
@@ -27,7 +38,7 @@ jobs:
         run: |
           day=${DAY:-$(date +%F)}
           [[ "$day" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
-          remaining=$(( $(date -d "$day 08:00" +%s) - $(date +%s) ))
+          remaining=$(( $(date -d "$day $START" +%s) - $(date +%s) ))
           (( remaining <= 86400 ))
           hours=0
           for h in 5 10 15 20 23; do
@@ -35,7 +46,7 @@ jobs:
           done
           echo "hours=$hours" >> "$GITHUB_OUTPUT"
           echo "day=$day" >> "$GITHUB_OUTPUT"
-          echo "Target $day 08:00 KST, registered $(date --iso-8601=seconds), environment wait ${hours}h"
+          echo "Target $day $START KST, registered $(date --iso-8601=seconds), environment wait ${hours}h"
 
   delay:
     needs: plan
@@ -53,7 +64,7 @@ jobs:
     outputs:
       day: ${{ steps.request.outputs.day }}
     steps:
-      - name: Request collection at 08:00 Seoul
+      - name: Request scheduled collection
         id: request
         env:
           TZ: Asia/Seoul
@@ -61,11 +72,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          target=$(date -d "$DAY 08:00" +%s)
+          target=$(date -d "$DAY $START" +%s)
           remaining=$(( target - $(date +%s) ))
           if (( remaining > 0 )); then sleep "$remaining"; fi
           [[ "$(date +%F)" == "$DAY" ]]
-          gh workflow run pages.yml --ref master -f morning=true
+          gh workflow run pages.yml --ref master -f slot="$SLOT"
           echo "day=$DAY" >> "$GITHUB_OUTPUT"
 
   verify:
@@ -82,15 +93,15 @@ jobs:
       - name: Verify the public morning report and retry a missed release
         shell: bash
         run: |
-          target=$(date -d "$DAY 08:30" +%s)
+          target=$(date -d "$DAY $RELEASE" +%s)
           site="https://jjs3760.github.io/signal-desk"
           before=$((target - 120 - $(date +%s)))
           if (( before > 0 )); then sleep "$before"; fi
           if (( $(date +%s) < target )); then
             if curl -fsS --max-time 15 "$site/latest.json?pre=$GITHUB_RUN_ID" |
-                jq -e --arg day "$DAY" '(.asOf | startswith($day)) and .asOf >= ($day + "T08:00:00") and .visibleFrom == ($day + "T08:30:00+09:00") and (.universe | length == 200)' >/dev/null &&
+                jq -e --arg day "$DAY" --arg start "$START" --arg release "$RELEASE" '(.asOf | startswith($day)) and .asOf >= ($day + "T" + $start + ":00") and .visibleFrom == ($day + "T" + $release + ":00+09:00") and (.universe | length == 200)' >/dev/null &&
                curl -fsS --max-time 15 "$site/previous.json?pre=$GITHUB_RUN_ID" |
-                jq -e --arg cutoff "$DAY" '(.publishedAt < ($cutoff + "T08:30:00")) and (.universe | length > 0)' >/dev/null; then
+                jq -e --arg cutoff "$DAY" --arg release "$RELEASE" '(.publishedAt < ($cutoff + "T" + $release + ":00")) and (.universe | length > 0)' >/dev/null; then
               echo "Pre-release pair verified at $(date --iso-8601=seconds)" | tee -a "$GITHUB_STEP_SUMMARY"
             else
               echo "::warning::Pre-release pair unavailable at $(date --iso-8601=seconds)"
@@ -102,9 +113,9 @@ jobs:
           if (( remaining > 0 )); then sleep "$remaining"; fi
           verify() {
             curl -fsS --max-time 25 "https://jjs3760.github.io/signal-desk/latest.json?verify=$(date +%s)" |
-              jq -er --arg day "$DAY" --arg now "$(date --iso-8601=seconds | cut -c1-19)" '
-                select((.asOf | startswith($day)) and .asOf >= ($day + "T08:00:00")
-                  and (.publishedAt | startswith($day)) and .publishedAt >= ($day + "T08:30:00")
+              jq -er --arg day "$DAY" --arg start "$START" --arg release "$RELEASE" --arg now "$(date --iso-8601=seconds | cut -c1-19)" '
+                select((.asOf | startswith($day)) and .asOf >= ($day + "T" + $start + ":00")
+                  and (.publishedAt | startswith($day)) and .publishedAt >= ($day + "T" + $release + ":00")
                 and (.publishedAt[:19] <= $now) and (.markets | length) == 4 and (.universe | length) == 200)
                 | "collection=\(.asOf) release=\(.publishedAt) stocks=\(.universe | length)"'
           }
@@ -115,7 +126,7 @@ jobs:
             fi
             if (( attempt == 0 )); then
               echo "::warning::Morning report unavailable at $(date --iso-8601=seconds). Requesting recovery."
-              gh workflow run pages.yml --ref master -f morning=true
+              gh workflow run pages.yml --ref master -f slot="$SLOT"
             fi
             if (( attempt < 12 )); then sleep 60; fi
           done

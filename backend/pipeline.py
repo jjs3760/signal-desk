@@ -101,7 +101,14 @@ def history(symbol, name, now):
         raise ClosingPriceMismatch(
             f"{symbol} 네이버증권 일봉 {bars[-1]['date']} {bars[-1]['close']} / "
             f"일별시세 {last['localTradedAt'][:10]} {official_close} 불일치")
-    return dict(symbol=symbol, name=name, source="네이버증권", sourceUrl=table_url+"?page=1&pageSize=60", currency="KRW" if korean else "USD", bars=bars,
+    intraday = {}
+    if korean and (9, 0) <= (local.hour, local.minute) < closing:
+        today = next((row for row in table if row["localTradedAt"][:10] == local.date().isoformat()), None)
+        if today and today.get("closePrice"):
+            quote_price = float(str(today["closePrice"]).replace(",", ""))
+            if math.isfinite(quote_price) and quote_price > 0:
+                intraday = {"intraday": {"price": quote_price, "observedAt": datetime.now(KST).isoformat()}}
+    return dict(symbol=symbol, name=name, source="네이버증권", sourceUrl=table_url+"?page=1&pageSize=60", currency="KRW" if korean else "USD", bars=bars, **intraday,
                 price=bars[-1]["close"], change=100*(bars[-1]["close"]/bars[-2]["close"]-1),
                 indicators=indicators(frame), metrics=technical_metrics(frame))
 
@@ -240,12 +247,14 @@ def collect(morning=False, cloud=False):
     snapshot = dict(asOf=now.isoformat(), demo=False, source="네이버증권", markets=markets, stocks=cards or list(stocks.values()),
                     universe=universe, ranked=bool(cards), excluded=excluded, news=articles,
                     sentiment=round(sum(m["indicators"]["rsi"] for m in markets) / len(markets)))
-    release = now.replace(hour=8, minute=30, second=0, microsecond=0)
+    slot = os.environ.get("RELEASE_SLOT", "auto")
+    hour, minute = {"noon": (12, 0), "close": (16, 0)}.get(slot, (8, 30))
+    release = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
     if morning:
         if now < release:
             time.sleep(max(0, (release-datetime.now(KST)).total_seconds()))
     ready = datetime.now(KST)
-    if cloud and now.hour == 8 and ready < release:
+    if cloud and (slot in ("morning", "noon", "close") or now.hour == 8) and ready < release:
         # Keep yesterday's visible report in the same atomic Pages deployment.
         site = "https://jjs3760.github.io/signal-desk/"
         previous = fetch(site + "latest.json", params={"at": int(ready.timestamp())}).json()

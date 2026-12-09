@@ -345,6 +345,7 @@ function Detail({ s, id = "detail" }) {
             </div>
           </div>
           <CandleChart bars={s.bars} count={count} />
+          {s.intraday && <p>장중 조회가 <b>{price(s.intraday.price, s.currency)}</b> · {new Date(s.intraday.observedAt).toLocaleTimeString("ko-KR", {timeZone:"Asia/Seoul"})} KST 조회</p>}
           <p className="chartLegend">
             <span className="up">■ 빨간 막대</span>: 시작가보다 올라서 마감 · <span className="down">■ 파란 막대</span>: 내려서 마감 · 위아래 선: 그날 최고가~최저가
           </p>
@@ -412,6 +413,7 @@ function ReviewPrompt({ stock, demo }) {
     demo && "아래 자료는 가상 예시입니다. 실제 시세와 구분해 주세요.",
     [stock.exchange, stock.sector, stock.business].filter(Boolean).join(" · "),
     `거래일 ${stock.bars?.at(-1)?.date ?? "자료 없음"} · 종가 ${metric(stock.price, " " + (stock.currency ?? ""))} · 전일 대비 ${metric(stock.change, "%")}`,
+    stock.intraday && `국내 장중 조회가 ${metric(stock.intraday.price, "원")} · 조회 시각 ${stock.intraday.observedAt}`,
     `RSI ${metric(stock.indicators?.rsi)} · 20거래일 수익률 ${metric(stock.metrics?.ret20, "%")}`,
     `PER ${metric(v?.per, "배")} · PBR ${metric(v?.pbr, "배")} · ROE ${metric(v?.roe, "%")}`,
     stock.sourceUrl && `시세 출처 ${stock.sourceUrl}`,
@@ -686,7 +688,7 @@ function Dashboard({ data }) {
             ? "글로벌 시장 흐름과 AI가 선별한 오늘의 투자 시그널"
             : "최근 24시간 동안 수집된 글로벌 증시 주요 헤드라인"}
         </p>
-        {data.publishedAt && <p className="subtitle published">최근 갱신 {new Date(data.publishedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})} KST · 매일 오전 8:00 수집 · 8:30 게시 예정</p>}
+        {data.publishedAt && <p className="subtitle published">최근 갱신 {new Date(data.publishedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})} KST · 매일 08:30 · 12:00 · 16:00 게시 예정</p>}
         </section>
         {page === "guide" ? (
           <GuidePage />

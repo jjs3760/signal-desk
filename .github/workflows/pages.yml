@@ -8,9 +8,16 @@ on:
         description: 'Run the daily 08:00 KST collection for the 08:30 release'
         type: boolean
         default: false
+      slot:
+        description: Scheduled release slot
+        type: choice
+        options: [auto, morning, noon, close]
+        default: auto
   schedule:
     - cron: '0 23 * * *'
     - cron: '17 23,0 * * *'
+    - cron: '40 2 * * *'
+    - cron: '40 6 * * *'
 
 permissions:
   contents: read
@@ -23,18 +30,33 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       publish: ${{ steps.check.outputs.publish }}
+      slot: ${{ steps.check.outputs.slot }}
     steps:
       - id: check
         env:
+          SLOT: ${{ inputs.slot }}
+          CRON: ${{ github.event.schedule }}
           MORNING: ${{ github.event_name == 'schedule' || inputs.morning }}
         run: |
           publish=true
-          if [[ "$MORNING" == "true" ]]; then
+          slot=${SLOT:-auto}
+          if [[ "$MORNING" == "true" ]]; then slot=morning; fi
+          case "$CRON" in
+            '40 2 * * *') slot=noon ;;
+            '40 6 * * *') slot=close ;;
+          esac
+          echo "slot=$slot" >> "$GITHUB_OUTPUT"
+          case "$slot" in
+            morning) start=08:00; release=08:30 ;;
+            noon) start=11:40; release=12:00 ;;
+            close) start=15:40; release=16:00 ;;
+          esac
+          if [[ "$slot" != auto ]]; then
             day=$(TZ=Asia/Seoul date +%F)
             url="https://jjs3760.github.io/signal-desk/latest.json?check=$GITHUB_RUN_ID"
-            if curl -fsS --max-time 20 "$url" | jq -e --arg day "$day" '
-              (.asOf >= ($day + "T08:00:00") and (.asOf | startswith($day)))
-              and (.publishedAt >= ($day + "T08:30:00"))' >/dev/null; then
+            if curl -fsS --max-time 20 "$url" | jq -e --arg day "$day" --arg start "$start" --arg release "$release" '
+              (.asOf >= ($day + "T" + $start + ":00") and (.asOf | startswith($day)))
+              and (.publishedAt >= ($day + "T" + $release + ":00"))' >/dev/null; then
               publish=false
             fi
           fi
@@ -60,6 +82,7 @@ jobs:
       - run: npm ci
       - name: Collect market data and news
         env:
+          RELEASE_SLOT: ${{ needs.check.outputs.slot }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
         run: python backend/pipeline.py --cloud
@@ -93,8 +116,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          day=$(date +%F)
-          if (( $(date +%s) >= $(date -d "$day 08:00" +%s) )); then day=$(date -d tomorrow +%F); fi
-          runs=$(gh run list --workflow morning-clock.yml --event workflow_dispatch --limit 50 --json displayTitle,status)
-          if jq -e --arg title "Morning release $day" 'any(.[]; .displayTitle == $title and .status != "completed")' <<< "$runs" >/dev/null; then exit 0; fi
-          gh workflow run morning-clock.yml --ref master -f day="$day"
+          runs=$(gh run list --workflow morning-clock.yml --event workflow_dispatch --limit 60 --json displayTitle,status)
+          for spec in morning/08:00 noon/11:40 close/15:40; do
+            slot=${spec%/*}
+            start=${spec#*/}
+            day=$(date +%F)
+            if (( $(date +%s) >= $(date -d "$day $start" +%s) )); then day=$(date -d tomorrow +%F); fi
+            title="$slot release $day"
+            if [[ "$slot" == morning ]]; then title="Morning release $day"; fi
+            if jq -e --arg title "$title" 'any(.[]; .displayTitle == $title and .status != "completed")' <<< "$runs" >/dev/null; then continue; fi
+            gh workflow run morning-clock.yml --ref master -f day="$day" -f slot="$slot"
+          done
