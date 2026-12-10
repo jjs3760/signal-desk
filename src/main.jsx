@@ -645,6 +645,11 @@ function TopOnePage({ data }) {
     : "최근 2주 이내 상승·하락 전망 기사는 없어요.";
   const compareRows = result.entries.slice(0, 6);
   const scoreDigits = entry.unit === "배" ? 2 : 1;
+  const strongest = entry.composite == null ? null : Object.entries(stock.composite?.factors ?? {})
+    .filter(([key, score]) => FACTORS[key] && Number.isFinite(score))
+    .sort((a, b) => b[1] - a[1])[0];
+  const reasonLead = strongest ? `${FACTORS[strongest[0]]} 항목이 ${fmt(strongest[1], 1)}점으로 강점이며, ` : "";
+  const basisLabel = entry.ai != null && entry.composite != null ? "AI·종합 평균" : entry.basisShort;
   const marketLabel = code => (code === "KRW" ? "🇰🇷 한국 주식" : "🇺🇸 미국 주식");
   return (
     <div className="topOneWrap">
@@ -685,6 +690,7 @@ function TopOnePage({ data }) {
           </div>
         </div>
 
+        <p className="winnerReason"><strong>선정 이유</strong> {reasonLead}{basisLabel} {fmt(entry.score, scoreDigits)}{entry.unit}으로 평가 후보 {result.entries.length}개 중 1위예요.</p>
         {stock.risk && <p className="winnerRisk"><strong>위험 요인</strong> {stock.risk}</p>}
         <details className="winnerBasis"><summary>선정 이유와 평가 지표</summary>
         <div className="topOneChecks">

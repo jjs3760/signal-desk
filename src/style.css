@@ -1568,3 +1568,5 @@ footer { position: static; }
 .winnerRisk { line-height: 1.6; }
 .winnerRisk strong { margin-right: 6px; }
 .readMore { margin-top: 12px; width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--subtle); color: var(--ink); font: inherit; cursor: pointer; }
+.winnerReason { margin: 14px 0; padding: 10px 14px; border-radius: 10px; background: var(--subtle); line-height: 1.6; word-break: keep-all; }
+.winnerReason strong { color: var(--accent); margin-right: 6px; }
