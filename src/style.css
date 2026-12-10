@@ -135,13 +135,14 @@ nav button {
   border: 0;
   background: none;
   color: var(--faint);
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 12px;
+  padding: 8px 11px;
   border-radius: 10px;
+  white-space: nowrap;
 }
 nav button:hover {
   background: var(--subtle);
@@ -1093,6 +1094,226 @@ main a,
   word-break: keep-all;
 }
 
+/* Today's #1 spotlight page */
+.topOneWrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.topOneWrap > *,
+.topOneHero > * {
+  min-width: 0;
+}
+.topOneEmpty {
+  padding: 28px;
+}
+.topOneHero {
+  padding: clamp(18px, 3vw, 28px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.topOneBadges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.championBadge,
+.marketTag,
+.tierTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 5px 12px;
+}
+.championBadge {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.marketTag {
+  background: var(--tint);
+  color: var(--accent);
+}
+.tierTag {
+  background: var(--subtle);
+  color: var(--muted);
+  font-weight: 600;
+}
+.topOneHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.topOneIdentity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+.topOneIdentity .stocklogo {
+  width: 56px;
+  height: 56px;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+.topOneIdentity h2 {
+  font-size: clamp(22px, 2.8vw, 28px);
+  letter-spacing: -0.04em;
+  margin: 0;
+  flex-wrap: wrap;
+}
+.topOneIdentity > div > p {
+  margin: 3px 0 6px;
+  font-size: 13.5px;
+}
+.topOnePriceRow {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+.topOnePriceRow strong {
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.topOneScoreBox {
+  background: var(--tint);
+  border-radius: 18px;
+  padding: 16px 22px;
+  text-align: center;
+  min-width: 170px;
+  flex-shrink: 0;
+}
+.topOneScoreBox > small {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.topOneScoreBox strong {
+  display: block;
+  font-size: 36px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--accent);
+  letter-spacing: -0.04em;
+  margin: 4px 0;
+}
+.topOneScoreBox strong span {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.topOneChecks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 10px;
+}
+.checkCard {
+  background: var(--subtle);
+  border-radius: 14px;
+  padding: 13px 15px;
+}
+.checkCard small {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.checkCard strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink);
+  margin: 4px 0 5px;
+  word-break: keep-all;
+}
+.checkCard p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--body);
+  line-height: 1.45;
+  word-break: keep-all;
+}
+.topOneMethod {
+  background: var(--subtle);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+.topOneMethod > b {
+  display: block;
+  font-size: 14px;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+.topOneMethod p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--body);
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.topOneVoices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.voiceCard {
+  border-radius: 16px;
+  padding: 15px 17px;
+  background: var(--subtle);
+}
+.voiceCard.good {
+  background: var(--tint);
+}
+.voiceCard b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+.voiceCard.good b {
+  color: var(--accent);
+}
+.voiceCard.caution b {
+  color: var(--gain);
+}
+.voiceCard p {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink);
+  line-height: 1.6;
+  word-break: keep-all;
+}
+.topOneHero .easyBox {
+  margin: 0;
+}
+.topOneHero .tradeLevels {
+  margin: 0;
+}
+.topOneCompare .sectionHead {
+  margin-top: 8px;
+}
+.winnerRow {
+  background: color-mix(in srgb, var(--tint) 55%, var(--panel));
+}
+.rankNo.gold {
+  color: var(--accent);
+  font-weight: 900;
+}
+.compareScore {
+  color: var(--accent);
+}
+
 /* Dialog: bottom sheet on phones */
 .stockDialog {
   width: min(900px, 94vw);
@@ -1141,6 +1362,17 @@ footer svg {
 }
 
 @media (max-width: 950px) {
+  .navwrap {
+    gap: 10px;
+  }
+  nav button {
+    font-size: 14px;
+    padding: 7px 8px;
+    gap: 4px;
+  }
+  .headerStatus {
+    display: none;
+  }
   .marketGrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1190,10 +1422,12 @@ footer svg {
   }
   nav button {
     flex: 1;
+    min-width: 0;
     flex-direction: column;
     justify-content: center;
     gap: 2px;
     font-size: 11px;
+    padding: 4px 2px;
     height: 100%;
     border-radius: 0;
   }
@@ -1240,8 +1474,15 @@ footer svg {
   }
   .stockGrid,
   .detailGrid,
-  .recommendations {
+  .recommendations,
+  .topOneVoices {
     grid-template-columns: 1fr;
+  }
+  .topOneIdentity {
+    flex: 1 1 100%;
+  }
+  .topOneScoreBox {
+    width: 100%;
   }
   .recommendations .buyRanking:last-child {
     grid-column: auto;

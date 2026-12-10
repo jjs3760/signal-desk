@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import { buyRanking, dailyThree, marketReport } from "./top-pick.js";
-import { valueRanking } from "./value-pick.js";
+import { buyRanking, dailyThree, marketReport, overallRanking } from "./top-pick.js";
+import { peerValuation, valueRanking } from "./value-pick.js";
 import {
   FACTOR_HELP,
   GUIDE,
@@ -32,6 +32,7 @@ import {
   Sparkles,
   TrendingUp,
   TriangleAlert,
+  Trophy,
 } from "lucide-react";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 import "./style.css";
@@ -607,6 +608,276 @@ function GuidePage() {
     </div>
   );
 }
+function TopOnePage({ data }) {
+  const result = overallRanking(data);
+  const dialog = useRef(null);
+  const [peekSymbol, setPeekSymbol] = useState(null);
+  const peekStock = result.universe.find(s => s.symbol === peekSymbol);
+  if (!result.winner) {
+    return (
+      <section className="panel topOneEmpty">
+        <h2><Trophy /> 오늘의 1위</h2>
+        <p>점수를 비교할 수 있는 종목 데이터가 없습니다.</p>
+      </section>
+    );
+  }
+  const entry = result.winner;
+  const stock = entry.stock;
+  const peer = peerValuation(stock, result.universe);
+  const summary = easySummary(stock);
+  const signal = stock.newsOutlook;
+  const signalActive = signal && Number.isFinite(Date.parse(signal.expiresAt)) && Date.now() < Date.parse(signal.expiresAt);
+  const signalDown = signalActive && signal.direction === "down" && stock.plan?.eligible === false;
+  const signalUp = signalActive && signal.direction !== "down";
+  const outlookLabel = signalUp ? "👍 강추 신호" : signalDown ? "👎 비추 신호" : "특이 신호 없음";
+  const outlookDesc = signalUp
+    ? "뉴스에서 2주 이내 상승 전망이 확인됐어요."
+    : signalDown
+    ? "뉴스에서 2주 이내 하락 전망이 확인됐어요."
+    : "최근 2주 이내 상승·하락 전망 기사는 없어요.";
+  const compareRows = result.entries.slice(0, 6);
+  const scoreDigits = entry.unit === "배" ? 2 : 1;
+  const marketLabel = code => (code === "KRW" ? "🇰🇷 한국 주식" : "🇺🇸 미국 주식");
+  return (
+    <div className="topOneWrap">
+      <section className="panel topOneHero">
+        <div className="topOneBadges">
+          <span className="championBadge">
+            <Trophy size={15} /> {data.demo ? "예시 전체 1위" : "오늘의 전체 1위"}
+          </span>
+          <span className="marketTag">{marketLabel(stock.currency)}</span>
+          <span className="tierTag">{result.tierLabel}</span>
+        </div>
+
+        <div className="topOneHeader">
+          <div className="topOneIdentity">
+            <Logo symbol={stock.symbol} name={stock.name} />
+            <div>
+              <h2>
+                <NewsOutlook stock={stock} />
+                {stock.name}
+              </h2>
+              <p className="muted">
+                {[stock.symbol, stock.exchange || (stock.currency === "KRW" ? "KOSPI" : "NASDAQ"), stock.sector, stock.business]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              <div className="topOnePriceRow">
+                <strong>{price(stock.price, stock.currency)}</strong>
+                {Number.isFinite(stock.change) && <Change value={stock.change} />}
+                {stock.bars?.at(-1)?.date && <small>{stock.bars.at(-1).date} 종가</small>}
+              </div>
+            </div>
+          </div>
+
+          <div className="topOneScoreBox">
+            <small>최종 통합 점수</small>
+            <strong>
+              {fmt(entry.score, scoreDigits)}
+              <span>{entry.unit === "점" ? " / 100" : entry.unit}</span>
+            </strong>
+            <small>{entry.basisShort}</small>
+          </div>
+        </div>
+
+        <div className="topOneChecks">
+          <div className="checkCard">
+            <small>AI 종합 평가</small>
+            <strong>{entry.ai != null ? `${entry.ai}점` : "미생성"}</strong>
+            <p>{entry.ai != null ? "AI가 차트·재무·뉴스를 모두 읽고 매긴 점수예요." : "이번 리포트에는 AI 점수가 없어요."}</p>
+          </div>
+          <div className="checkCard">
+            <small>6대 지표 종합 점수</small>
+            <strong>{entry.composite != null ? `${fmt(entry.composite, 1)}점` : "자료 없음"}</strong>
+            <p>추세·모멘텀·밸류에이션·안정성·수급·손익비를 합산했어요.</p>
+          </div>
+          <div className="checkCard">
+            <small>매수 조건 · 손익비</small>
+            <strong>{stock.plan?.eligible ? "✅ 조건부 매수 통과" : "⏸️ 관망 (지켜보기)"}</strong>
+            <p>
+              {stock.plan?.ratio != null
+                ? `손익비 ${fmt(stock.plan.ratio)}배 (기준 1.50배 이상)`
+                : "손익비 계산 자료가 없어요."}
+            </p>
+          </div>
+          <div className="checkCard">
+            <small>업종 대비 가격 (PER)</small>
+            <strong>
+              {peer
+                ? peer.gap > 0
+                  ? `평균보다 ${fmt(peer.gap * 100, 1)}% 저렴`
+                  : peer.gap < 0
+                  ? `평균보다 ${fmt(-peer.gap * 100, 1)}% 높음`
+                  : "업종 평균과 비슷"
+                : stock.valuation?.per != null
+                ? `PER ${fmt(stock.valuation.per, 1)}배`
+                : "비교 자료 없음"}
+            </strong>
+            <p>
+              {peer
+                ? `이 회사 ${fmt(peer.per, 1)}배 vs 같은 업종 ${peer.peers}곳 중앙값 ${fmt(peer.median, 1)}배`
+                : "같은 업종 비교 후보가 부족하거나 PER 자료가 없어요."}
+            </p>
+          </div>
+          <div className="checkCard">
+            <small>뉴스 2주 전망</small>
+            <strong>{outlookLabel}</strong>
+            <p>{outlookDesc}</p>
+          </div>
+        </div>
+
+        <div className="topOneMethod">
+          <b>어떻게 1위로 뽑혔나요?</b>
+          <p>
+            한국과 미국 전체 후보 {result.totalCount}개 가운데
+            {result.eligibleCount > 0
+              ? ` 매수 조건을 통과한 ${result.eligibleCount}개 종목을 중심으로 평가했고, `
+              : " 검증된 종목들을 비교했고, "}
+            <b>{entry.basis}</b>에서 가장 높은 점수를 받아 오늘의 1위가 되었어요.
+          </p>
+        </div>
+
+        {(stock.reason || stock.risk) && (
+          <div className="topOneVoices">
+            {stock.reason && (
+              <div className="voiceCard good">
+                <b><Sparkles size={15} /> AI가 꼽은 1위 이유</b>
+                <p>{stock.reason}</p>
+              </div>
+            )}
+            {stock.risk && (
+              <div className="voiceCard caution">
+                <b><TriangleAlert size={15} /> 함께 봐야 할 위험 요인</b>
+                <p>{stock.risk}</p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {summary.length > 0 && (
+          <div className="easyBox">
+            <b>중학생도 바로 이해하는 1위 요약</b>
+            <ul>
+              {summary.map(line => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {stock.plan?.entry != null && (
+          <div className="tradeLevels">
+            {[
+              ["매수가", stock.plan.entry, "최근 한 달 평균선(20일선) 근처"],
+              ["손절가", stock.plan.stop, "손해를 줄이는 기준 (하루 변동폭 × 1.5 아래)"],
+              ["매도가", stock.plan.sell, "최근 한 달 중 가장 높았던 가격"],
+            ].map(([label, value, basis]) => (
+              <div key={label}>
+                <small>{stock.plan.eligible ? "참고" : "시나리오"} {label}</small>
+                <strong>{price(value, stock.currency)}</strong>
+                <small>{basis}</small>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {compareRows.length > 1 && (
+        <section className="topOneCompare">
+          <div className="sectionHead">
+            <h2><TrendingUp /> 통합 점수 상위 비교</h2>
+            <small>
+              한국·미국 후보 중 상위 {compareRows.length}개 · 다른 종목을 누르면 상세를 볼 수 있어요
+            </small>
+          </div>
+          <div className="panel watchlist">
+            {compareRows.map((row, i) => {
+              const s = row.stock;
+              const isWinner = i === 0;
+              return (
+                <button
+                  key={s.symbol}
+                  className={"watchRow" + (isWinner ? " winnerRow" : "")}
+                  onClick={() => {
+                    if (isWinner) {
+                      document.getElementById("top1-detail")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    } else {
+                      setPeekSymbol(s.symbol);
+                      dialog.current?.showModal();
+                    }
+                  }}
+                >
+                  <span className={"rankNo" + (isWinner ? " gold" : "")}>{i + 1}</span>
+                  <Logo symbol={s.symbol} name={s.name} />
+                  <span className="rowMain">
+                    <NewsOutlook stock={s} />
+                    <b>{s.name}</b>
+                    <small>
+                      {s.currency === "KRW" ? "한국" : "미국"} · {s.symbol}
+                      {row.ai != null && ` · AI ${row.ai}점`}
+                      {row.composite != null && ` · 종합 ${fmt(row.composite, 1)}점`}
+                    </small>
+                  </span>
+                  <span className="rowPrice">
+                    <strong className="compareScore">
+                      {fmt(row.score, row.unit === "배" ? 2 : 1)}
+                      {row.unit}
+                    </strong>
+                    <small>
+                      {price(s.price, s.currency)} · {Number.isFinite(s.change) ? `${s.change > 0 ? "+" : ""}${fmt(s.change)}%` : ""}
+                    </small>
+                  </span>
+                  <ChevronRight className="rowArrow" size={18} />
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {stock.bars?.length > 0 && stock.indicators && (
+        <Detail key={stock.symbol} id="top1-detail" s={stock} />
+      )}
+      <CompanyNews stock={stock} demo={data.demo} />
+
+      {createPortal(
+        <dialog
+          className="stockDialog"
+          ref={dialog}
+          aria-labelledby="top1-peek-name"
+          onClose={() => setPeekSymbol(null)}
+        >
+          <div className="sectionHead">
+            <h2 id="top1-peek-name">{peekStock?.name ?? "종목 정보"}</h2>
+            <button onClick={() => dialog.current?.close()}>닫기</button>
+          </div>
+          {peekStock && (
+            <>
+              <p>
+                {[peekStock.symbol, peekStock.exchange, peekStock.sector, peekStock.business]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              {peekStock.price != null && (
+                <p>
+                  최근 종가 <strong>{price(peekStock.price, peekStock.currency)}</strong>{" "}
+                  {Number.isFinite(peekStock.change) && <Change value={peekStock.change} />}
+                </p>
+              )}
+              {peekStock.bars?.length > 0 && peekStock.indicators ? (
+                <Detail key={peekStock.symbol} id="top1-peek-detail" s={peekStock} />
+              ) : (
+                <p>상세 시세 자료가 없습니다.</p>
+              )}
+              <CompanyNews stock={peekStock} demo={data.demo} />
+            </>
+          )}
+        </dialog>,
+        document.body,
+      )}
+    </div>
+  );
+}
 function Dashboard({ data }) {
   const koreanDay = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Seoul"});
   const pickLabel = data.demo ? "예시 추천주" : koreanDay.format(new Date(data.asOf)) === koreanDay.format(new Date()) ? "오늘의 추천주" : "최근 리포트 추천주";
@@ -615,7 +886,10 @@ function Dashboard({ data }) {
   const marketData = marketReport(data, currency);
   const {stocks: marketStocks, ranked} = marketData;
   const [selected, select] = useState(0),
-    [page, setPage] = useState("desk");
+    [page, setPage] = useState(() => {
+      const t = new URLSearchParams(location.search).get("tab");
+      return ["desk", "news", "guide", "top1"].includes(t) ? t : "desk";
+    });
   const time = new Date(data.asOf),
     date = time.toLocaleDateString("ko-KR", {
       timeZone: "Asia/Seoul",
@@ -656,6 +930,13 @@ function Dashboard({ data }) {
               <BookOpen />
               쉬운 가이드
             </button>
+            <button
+              className={page === "top1" ? "active" : ""}
+              onClick={() => setPage("top1")}
+            >
+              <Trophy />
+              오늘의 1위
+            </button>
           </nav>
           <span className="headerStatus">
             <i />
@@ -671,7 +952,17 @@ function Dashboard({ data }) {
         </div>
         <div className="titleRow">
           <div className="dashboardHeading">
-            <h1>{page === "desk" ? "마켓 대시보드" : page === "news" ? "시장 뉴스" : "쉬운 용어 가이드"}</h1>
+            <h1>
+              {page === "desk"
+                ? "마켓 대시보드"
+                : page === "news"
+                ? "시장 뉴스"
+                : page === "guide"
+                ? "쉬운 용어 가이드"
+                : data.demo
+                ? "예시 오늘의 1위"
+                : "오늘의 1위"}
+            </h1>
           </div>
           <div className="date">
             <CalendarDays size={16} />
@@ -683,6 +974,8 @@ function Dashboard({ data }) {
         <p className="subtitle">
           {page === "guide"
             ? "주식을 처음 보거나 용어가 낯설어도 숫자를 이해할 수 있도록 쉽게 정리했어요."
+            : page === "top1"
+            ? "한국·미국 모든 후보의 차트·재무·뉴스·AI 평가를 합쳐 점수가 가장 높게 나온 1위 종목이에요."
             : data.demo ? "데모 모드입니다. 모든 가격·추천은 가상의 예시입니다." : page === "desk" && !ranked
             ? "최근 마감 종가와 기술지표 · AI 추천 미생성" : page === "desk"
             ? "글로벌 시장 흐름과 AI가 선별한 오늘의 투자 시그널"
@@ -692,6 +985,8 @@ function Dashboard({ data }) {
         </section>
         {page === "guide" ? (
           <GuidePage />
+        ) : page === "top1" ? (
+          <TopOnePage data={data} />
         ) : page === "news" ? (
           <section className="panel news">
             <h2>
