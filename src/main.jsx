@@ -23,7 +23,6 @@ import {
   ChevronRight,
   CircleHelp,
   Gauge,
-  Globe2,
   LayoutDashboard,
   Newspaper,
   Sun,
@@ -447,7 +446,7 @@ function CompanyNews({stock, demo}) {
     {stock.news?.length ? stock.news.map(n => <article key={n.url}>
       <small>{n.source} · {new Date(n.date).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})} KST</small>
       <h3><a href={n.url} target="_blank" rel="noreferrer">{n.title}</a></h3>
-      {n.summary && <p lang={n.language}>{n.summary}</p>}
+      {n.summary && <details className="newsSummary"><summary>기사 요약</summary><p lang={n.language}>{n.summary}</p></details>}
     </article>) : <p>{stock.newsError ? "뉴스를 불러오지 못했습니다." : "최근 7일 동안 수집된 관련 기사가 없습니다."}</p>}
   </section><ReviewPrompt key={stock.symbol} stock={stock} demo={demo}/></>;
 }
@@ -469,7 +468,6 @@ function SectorDirectory({universe, demo}) {
       : (b.ratio ?? -1) - (a.ratio ?? -1));
   const stock = rows.find(row => row.stock.symbol === symbol)?.stock;
   return <section className="directory">
-    <div className="sectionHead"><h2><LayoutDashboard/> 업종별 후보 종목</h2><small>총 {universe.length}개</small></div>
     <div className="sectorButtons">{sectors.map(name => <button key={name} aria-pressed={name===sector}
         onClick={() => {setSector(name); select(null);}}>{name} <small>{universe.filter(s=>s.sector===name).length}종목</small></button>)}</div>
     {sector && <><div className="listHead"><h3>{sector} 관심종목</h3>
@@ -506,6 +504,7 @@ function ThemePicker() {
   );
 }
 function Recommendations({ data, marketData, pickLabel, currency, changeMarket }) {
+  const rows = dailyThree(marketData);
   const ranking = buyRanking(marketData);
   const first = ranking[0];
   const values = valueRanking(marketData.universe);
@@ -520,23 +519,21 @@ function Recommendations({ data, marketData, pickLabel, currency, changeMarket }
     dialog.current.showModal();
   }
   return <>
-    <h2 className="dailyTitle">{pickLabel}</h2>
-    <div className="recommendations pairedCards dailyPicks">
-      {[["KRW", "한국 주식"], ["USD", "미국 주식"]].map(([code, label]) => {
-        const rows = dailyThree(marketReport(data, code));
-        return <section className="buyRanking" key={code} aria-label={label}>
-          <b>{label}</b>
-          {rows.length ? <ol>{rows.map(({stock, method, value}, i) =>
-            <li key={stock.symbol}><button onClick={() => open(stock)}>
-              <span>{i + 1}위</span> {stock.name} <small>{method} · {value}</small>
-            </button></li>)}</ol> : <p>비교 가능한 종목이 없습니다.</p>}
-        </section>;
-      })}
+    <div className="pickHeading">
+      <h2>{pickLabel}</h2>
+      <div className="segments" role="group" aria-label="종목 시장 선택">
+        {[["KRW", "한국"], ["USD", "미국"]].map(([code, label]) =>
+          <button key={code} aria-pressed={currency === code} onClick={() => changeMarket(code)}>{label}</button>)}
+      </div>
     </div>
-    <div className="segments marketPicker" role="group" aria-label="매수·저평가 순위 시장">
-      {[["KRW", "한국 주식"], ["USD", "미국 주식"]].map(([code, label]) =>
-        <button key={code} aria-pressed={currency === code} onClick={() => changeMarket(code)}>{label}</button>)}
+    <div className="dailyList buyRanking">
+      {rows.length ? <ol>{rows.map(({stock, method, value}, i) =>
+        <li key={stock.symbol}><button onClick={() => open(stock)}>
+          <span>{i + 1}위</span><b>{stock.name}</b><small>{method} · {value}</small><ChevronRight size={16}/>
+        </button></li>)}</ol> : <p>비교 가능한 종목이 없습니다.</p>}
     </div>
+    <details className="moreRanks">
+      <summary>매수·저평가 순위 더 보기</summary>
     <div className="recommendations pairedCards">
       <div className="buyRanking">
         <b>매수 추천 순위</b>{first && <small>{first.method} 기준</small>}
@@ -555,6 +552,7 @@ function Recommendations({ data, marketData, pickLabel, currency, changeMarket }
         </> : <p>비교 가능한 후보 없음</p>}
       </div>
     </div>
+    </details>
     {createPortal(<dialog className="stockDialog" ref={dialog} aria-labelledby="recommendation-name" onClose={() => setSymbol(null)}>
       <div className="sectionHead"><h2 id="recommendation-name">{stock?.name ?? "종목 정보"}</h2>
         <button onClick={() => dialog.current.close()}>닫기</button></div>
@@ -948,9 +946,6 @@ function Dashboard({ data }) {
       </header>
       <main>
         <section className="briefing">
-        <div className="eyebrow">
-          <i /> MORNING BRIEFING
-        </div>
         <div className="titleRow">
           <div className="dashboardHeading">
             <h1>
@@ -972,17 +967,8 @@ function Dashboard({ data }) {
         </div>
         {page === "desk" && <Recommendations data={data} marketData={marketData} pickLabel={pickLabel}
           currency={currency} changeMarket={code => {setCurrency(code); select(0);}}/>}
-        <p className="subtitle">
-          {page === "guide"
-            ? "주식을 처음 보거나 용어가 낯설어도 숫자를 이해할 수 있도록 쉽게 정리했어요."
-            : page === "top1"
-            ? "한국·미국 모든 후보의 차트·재무·뉴스·AI 평가를 합쳐 점수가 가장 높게 나온 1위 종목이에요."
-            : data.demo ? "데모 모드입니다. 모든 가격·추천은 가상의 예시입니다." : page === "desk" && !ranked
-            ? "최근 마감 종가와 기술지표 · AI 추천 미생성" : page === "desk"
-            ? "글로벌 시장 흐름과 AI가 선별한 오늘의 투자 시그널"
-            : "최근 24시간 동안 수집된 글로벌 증시 주요 헤드라인"}
-        </p>
-        {data.publishedAt && <p className="subtitle published">최근 갱신 {new Date(data.publishedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul"})} KST · 매일 08:30 · 12:00 · 16:00 게시 예정</p>}
+        {data.demo && <p className="subtitle">데모 · 가상 시세와 추천입니다.</p>}
+        {data.publishedAt && <p className="subtitle published">브리핑 게시 {new Date(data.publishedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})} · 한국시간</p>}
         </section>
         {page === "guide" ? (
           <GuidePage />
@@ -1014,19 +1000,15 @@ function Dashboard({ data }) {
                       n.title
                     )}
                   </h3>
-                  {n.summary && <p lang={n.language}>{n.summary}</p>}
+                  {n.summary && <details className="newsSummary"><summary>기사 요약</summary><p lang={n.language}>{n.summary}</p></details>}
                 </article>
               ))
             )}
           </section>
         ) : (
           <>
-            <div className="sectionHead">
-              <h2>
-                <Globe2 /> 글로벌 시장 현황
-              </h2>
-              <small>최근 거래일 종가 기준</small>
-            </div>
+            <details className="overviewFold">
+              <summary>시장 지수와 투자 심리 <small>최근 거래일 종가</small></summary>
             <div className="marketGrid">
               {data.markets.map((m, i) => (
                 <article className="panel market" key={m.symbol}>
@@ -1045,8 +1027,12 @@ function Dashboard({ data }) {
               ))}
               <Sentiment score={data.sentiment} />
             </div>
-            {data.universe && <SectorDirectory universe={data.universe} demo={data.demo}/>}
-            {(ranked || !data.universe) && <><div className="sectionHead picksHead">
+            </details>
+            {data.universe && <details className="overviewFold">
+              <summary>업종별 종목 찾기 <small>{data.universe.length}종목</small></summary>
+              <SectorDirectory universe={data.universe} demo={data.demo}/>
+            </details>}
+            {(ranked || !data.universe) && <details className="overviewFold"><summary>{marketName} 종목별 분석</summary><div className="sectionHead picksHead">
               <h2>
                 <Sparkles /> {marketName} · {ranked ? <>오늘의 AI 추천주 <em>TOP {marketStocks.length}</em></> : "후보 종목 종가"}
               </h2>
@@ -1092,7 +1078,7 @@ function Dashboard({ data }) {
             {marketStocks[selected] && <Detail
               key={marketStocks[selected].symbol}
               s={marketStocks[selected]}
-            />}{marketStocks[selected] && <CompanyNews stock={marketStocks[selected]} demo={data.demo}/>}</>}
+            />}{marketStocks[selected] && <CompanyNews stock={marketStocks[selected]} demo={data.demo}/>}</details>}
           </>
         )}
         <PushSettings />

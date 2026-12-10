@@ -1534,3 +1534,24 @@ footer svg {
 .reviewPrompt h3 { margin: 0 0 12px; }
 .reviewPrompt textarea { display: block; box-sizing: border-box; width: 100%; resize: vertical; padding: 12px; margin-bottom: 10px; font: inherit; line-height: 1.6; color: var(--ink); background: var(--subtle); border: 1px solid var(--border); border-radius: 8px; }
 .reviewPrompt small { margin-inline-start: 10px; }
+
+.pickHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 20px 0 8px; }
+.pickHeading h2 { margin: 0; }
+.dailyList { padding: 2px 14px; }
+.dailyList ol { margin: 0; gap: 0; }
+.dailyList li + li { border-top: 1px solid var(--border); }
+.dailyList li button { display: flex; align-items: center; min-height: 48px; border: 0; background: transparent; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.dailyList li small { text-align: right; font-size: 12px; }
+.dailyList li svg { flex-shrink: 0; color: var(--muted); }
+.moreRanks summary, .newsSummary summary { cursor: pointer; color: var(--muted); padding: 10px 0; }
+.overviewFold { background: var(--panel); border-radius: var(--radius); padding: 0 clamp(16px, 3vw, 28px); margin: 10px 0; box-shadow: var(--shadow); }
+.overviewFold > summary { cursor: pointer; padding: 18px 0; font-weight: 700; }
+.overviewFold > summary small { margin-left: 8px; font-weight: 400; color: var(--muted); }
+.overviewFold[open] { padding-bottom: 16px; }
+.push-settings { margin: 16px 4px; }
+.push-settings summary { cursor: pointer; padding: 8px 0; }
+main { padding-bottom: 12px; }
+footer { position: static; }
+@media (max-width: 700px) {
+  footer { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
