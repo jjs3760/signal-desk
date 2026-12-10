@@ -30,8 +30,6 @@ import {
   PanelsTopLeft,
   ShieldCheck,
   Sparkles,
-  TrendingUp,
-  TriangleAlert,
   Trophy,
 } from "lucide-react";
 import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
@@ -571,47 +569,58 @@ function Recommendations({ data, marketData, pickLabel, currency, changeMarket }
     </dialog>, document.body)}
   </>;
 }
-function GuidePage() {
-  return (
-    <div className="guideWrap">
-      <div className="sectionHead">
-        <h2><BookOpen /> 처음 보는 분을 위한 쉬운 설명</h2>
-        <small>어려운 주식 용어를 일상 말로 풀었어요</small>
-      </div>
-      <div className="guideGrid">
-        {GUIDE.map(([question, answers]) => (
-          <article className="panel guideCard" key={question}>
-            <h3>{question}</h3>
-            <ul>{answers.map(line => <li key={line}>{line}</li>)}</ul>
-          </article>
-        ))}
-      </div>
-      <div className="sectionHead">
-        <h2><CircleHelp /> 화면에 나오는 숫자·용어 사전</h2>
-        <small>모르는 용어가 나오면 여기에서 찾아보세요</small>
-      </div>
-      <section className="panel glossary">
-        <h3>종합 점수 6가지 항목</h3>
-        <dl>{Object.entries(FACTOR_HELP).map(([k, [name, desc]]) => (
-          <div key={k}><dt>{name}</dt><dd>{desc}</dd></div>
-        ))}</dl>
-        <h3>기술 지표 (차트 용어)</h3>
-        <dl>{Object.entries(TECH_HELP).map(([k, info]) => (
-          <div key={k}><dt>{info.label}</dt><dd>{info.help}</dd></div>
-        ))}</dl>
-        <h3>핵심 수치 · 재무 용어</h3>
-        <dl>{Object.entries(METRIC_HELP).map(([k, info]) => (
-          <div key={k}><dt>{info.label}</dt><dd>{info.help}</dd></div>
-        ))}</dl>
-      </section>
+function NewsPage({ news }) {
+  const [region, setRegion] = useState("");
+  const [limit, setLimit] = useState(5);
+  const sources = [...new Set(news.map(item => item.region).filter(Boolean))];
+  const rows = news.filter(item => !region || item.region === region)
+    .sort((a, b) => Date.parse(b.date) - Date.parse(a.date));
+  return <section className="panel news">
+    <div className="segments" role="group" aria-label="뉴스 분류">
+      {["", ...sources].map(name => <button key={name} aria-pressed={region === name}
+        onClick={() => { setRegion(name); setLimit(5); }}>{name || "전체"}</button>)}
     </div>
-  );
+    {rows.slice(0, limit).map((n, i) => <article key={n.url || n.title + i}>
+      <small>{[n.source || n.region, new Date(n.date).toLocaleString("ko-KR", {
+        timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit"
+      })].filter(Boolean).join(" · ")}</small>
+      <h3>{n.url ? <a href={n.url} target="_blank" rel="noreferrer">{n.title}</a> : n.title}</h3>
+      {n.summary && <details className="newsSummary"><summary>기사 요약</summary><p lang={n.language}>{n.summary}</p></details>}
+    </article>)}
+    {!rows.length && <p>수집된 헤드라인이 없습니다.</p>}
+    {rows.length > limit && <button className="readMore" onClick={() => setLimit(limit + 5)}>기사 더 보기 · {rows.length-limit}건 남음</button>}
+  </section>;
+}
+
+function GuidePage() {
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const groups = [
+    ["자주 묻는 질문", GUIDE],
+    ["종합 점수", Object.values(FACTOR_HELP)],
+    ["차트 지표", Object.values(TECH_HELP).map(item => [item.label, item.help])],
+    ["재무·분석 용어", Object.values(METRIC_HELP).map(item => [item.label, item.help])],
+  ].map(([name, entries]) => [name, entries.filter(([label, answer]) =>
+    [label, ...[answer].flat()].join(" ").toLowerCase().includes(needle))]);
+  return <section className="panel guideLookup">
+    <label htmlFor="guide-query">질문·용어 찾기</label>
+    <input type="search" id="guide-query" placeholder="예: 손절가, PER" value={query} onChange={e => setQuery(e.target.value)}/>
+    {groups.filter(([, entries]) => entries.length).map(([name, entries]) =>
+      <details className="guideGroup" key={name + Boolean(needle)} open={Boolean(needle) || name === "자주 묻는 질문"}>
+        <summary>{name} <small>{entries.length}</small></summary>
+        {entries.map(([label, answer]) => <details className="guideEntry" key={label}>
+          <summary>{label}</summary>
+          {Array.isArray(answer) ? <ul>{answer.map(line => <li key={line}>{line}</li>)}</ul> : <p>{answer}</p>}
+        </details>)}
+      </details>)}
+    {!groups.some(([, entries]) => entries.length) && <p role="status">일치하는 질문이나 용어가 없습니다.</p>}
+  </section>;
 }
 function TopOnePage({ data }) {
   const result = overallRanking(data);
   const dialog = useRef(null);
   const [peekSymbol, setPeekSymbol] = useState(null);
-  const peekStock = result.universe.find(s => s.symbol === peekSymbol);
+  const peekStock = result.entries.find(row => row.stock.symbol === peekSymbol)?.stock;
   if (!result.winner) {
     return (
       <section className="panel topOneEmpty">
@@ -641,9 +650,6 @@ function TopOnePage({ data }) {
     <div className="topOneWrap">
       <section className="panel topOneHero">
         <div className="topOneBadges">
-          <span className="championBadge">
-            <Trophy size={15} /> {data.demo ? "예시 전체 1위" : "오늘의 전체 1위"}
-          </span>
           <span className="marketTag">{marketLabel(stock.currency)}</span>
           <span className="tierTag">{result.tierLabel}</span>
         </div>
@@ -679,6 +685,8 @@ function TopOnePage({ data }) {
           </div>
         </div>
 
+        {stock.risk && <p className="winnerRisk"><strong>위험 요인</strong> {stock.risk}</p>}
+        <details className="winnerBasis"><summary>선정 이유와 평가 지표</summary>
         <div className="topOneChecks">
           <div className="checkCard">
             <small>AI 종합 평가</small>
@@ -736,7 +744,7 @@ function TopOnePage({ data }) {
           </p>
         </div>
 
-        {(stock.reason || stock.risk) && (
+        {stock.reason && (
           <div className="topOneVoices">
             {stock.reason && (
               <div className="voiceCard good">
@@ -744,18 +752,12 @@ function TopOnePage({ data }) {
                 <p>{stock.reason}</p>
               </div>
             )}
-            {stock.risk && (
-              <div className="voiceCard caution">
-                <b><TriangleAlert size={15} /> 함께 봐야 할 위험 요인</b>
-                <p>{stock.risk}</p>
-              </div>
-            )}
           </div>
         )}
 
         {summary.length > 0 && (
           <div className="easyBox">
-            <b>중학생도 바로 이해하는 1위 요약</b>
+            <b>1위 종목 요약</b>
             <ul>
               {summary.map(line => (
                 <li key={line}>{line}</li>
@@ -764,7 +766,9 @@ function TopOnePage({ data }) {
           </div>
         )}
 
+        </details>
         {stock.plan?.entry != null && (
+          <details className="winnerBasis"><summary>매수·손절·매도 참고 가격</summary>
           <div className="tradeLevels">
             {[
               ["매수가", stock.plan.entry, "최근 한 달 평균선(20일선) 근처"],
@@ -777,18 +781,12 @@ function TopOnePage({ data }) {
                 <small>{basis}</small>
               </div>
             ))}
-          </div>
+          </div></details>
         )}
       </section>
 
       {compareRows.length > 1 && (
-        <section className="topOneCompare">
-          <div className="sectionHead">
-            <h2><TrendingUp /> 통합 점수 상위 비교</h2>
-            <small>
-              한국·미국 후보 중 상위 {compareRows.length}개 · 다른 종목을 누르면 상세를 볼 수 있어요
-            </small>
-          </div>
+        <details className="overviewFold"><summary>상위 {compareRows.length}개 종목 비교</summary>
           <div className="panel watchlist">
             {compareRows.map((row, i) => {
               const s = row.stock;
@@ -798,12 +796,8 @@ function TopOnePage({ data }) {
                   key={s.symbol}
                   className={"watchRow" + (isWinner ? " winnerRow" : "")}
                   onClick={() => {
-                    if (isWinner) {
-                      document.getElementById("top1-detail")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                    } else {
-                      setPeekSymbol(s.symbol);
-                      dialog.current?.showModal();
-                    }
+                    setPeekSymbol(s.symbol);
+                    dialog.current?.showModal();
                   }}
                 >
                   <span className={"rankNo" + (isWinner ? " gold" : "")}>{i + 1}</span>
@@ -831,13 +825,13 @@ function TopOnePage({ data }) {
               );
             })}
           </div>
-        </section>
+        </details>
       )}
 
       {stock.bars?.length > 0 && stock.indicators && (
-        <Detail key={stock.symbol} id="top1-detail" s={stock} />
+        <details className="overviewFold"><summary>차트와 상세 분석</summary><Detail key={stock.symbol} id="top1-detail" s={stock} /></details>
       )}
-      <CompanyNews stock={stock} demo={data.demo} />
+      <details className="overviewFold"><summary>종목 뉴스와 검토 메모</summary><CompanyNews stock={stock} demo={data.demo} /></details>
 
       {createPortal(
         <dialog
@@ -968,43 +962,14 @@ function Dashboard({ data }) {
         {page === "desk" && <Recommendations data={data} marketData={marketData} pickLabel={pickLabel}
           currency={currency} changeMarket={code => {setCurrency(code); select(0);}}/>}
         {data.demo && <p className="subtitle">데모 · 가상 시세와 추천입니다.</p>}
-        {data.publishedAt && <p className="subtitle published">브리핑 게시 {new Date(data.publishedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})} · 한국시간</p>}
+        {page !== "guide" && data.publishedAt && <p className="subtitle published">브리핑 게시 {new Date(data.publishedAt).toLocaleString("ko-KR",{timeZone:"Asia/Seoul",month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"})} · 한국시간</p>}
         </section>
         {page === "guide" ? (
           <GuidePage />
         ) : page === "top1" ? (
           <TopOnePage data={data} />
         ) : page === "news" ? (
-          <section className="panel news">
-            <h2>
-              <Newspaper /> 미국·네이버 뉴스 요약
-            </h2>
-            {data.news.length === 0 ? (
-              <p>수집된 헤드라인이 없습니다.</p>
-            ) : (
-              data.news.map((n, i) => (
-                <article key={i}>
-                  <small>
-                    {n.region && `${n.region} · ${n.source} · `}
-                    {new Date(n.date).toLocaleString("ko-KR", {
-                      timeZone: "Asia/Seoul",
-                    })}{" "}
-                    KST
-                  </small>
-                  <h3>
-                    {n.url ? (
-                      <a href={n.url} target="_blank" rel="noreferrer">
-                        {n.title}
-                      </a>
-                    ) : (
-                      n.title
-                    )}
-                  </h3>
-                  {n.summary && <details className="newsSummary"><summary>기사 요약</summary><p lang={n.language}>{n.summary}</p></details>}
-                </article>
-              ))
-            )}
-          </section>
+          <NewsPage news={data.news} />
         ) : (
           <>
             <details className="overviewFold">

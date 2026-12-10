@@ -1555,3 +1555,16 @@ footer { position: static; }
 @media (max-width: 700px) {
   footer { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 }
+
+.guideLookup { padding: clamp(16px, 3vw, 28px); }
+.guideLookup label { display: block; font-weight: 700; margin-bottom: 8px; }
+.guideLookup input { width: 100%; font: inherit; background: var(--subtle); color: var(--ink); border: 1px solid var(--border); border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+.guideGroup, .winnerBasis { border-top: 1px solid var(--border); }
+.guideGroup summary, .winnerBasis > summary { padding: 14px 0; cursor: pointer; font-weight: 600; }
+.guideGroup small { color: var(--muted); margin-left: 6px; }
+.guideEntry { margin: 0 0 4px; padding: 0 14px; border-radius: 10px; background: var(--subtle); }
+.guideEntry > summary { font-size: 15px; }
+.guideEntry p, .guideEntry ul { margin: 0; padding-bottom: 14px; line-height: 1.7; }
+.winnerRisk { line-height: 1.6; }
+.winnerRisk strong { margin-right: 6px; }
+.readMore { margin-top: 12px; width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--subtle); color: var(--ink); font: inherit; cursor: pointer; }
