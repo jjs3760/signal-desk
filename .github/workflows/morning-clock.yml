@@ -124,7 +124,15 @@ jobs:
           for attempt in {0..12}; do
             if report=$(verify); then
               echo "$(date --iso-8601=seconds) | trigger=$GITHUB_EVENT_NAME | $report" | tee -a "$GITHUB_STEP_SUMMARY"
-              if [[ "$report" == *"release=${DAY}T${RELEASE}:00+09:00 "* ]]; then echo "notify=true" >> "$GITHUB_OUTPUT"; fi
+              case "$SLOT" in
+                morning) until_time=11:40 ;;
+                noon) until_time=15:40 ;;
+                close) until_time=24:00 ;;
+              esac
+              collected=${report#collection=}
+              if [[ "${collected%% *}" < "${DAY}T${until_time}:00" ]]; then
+                echo "notify=true" >> "$GITHUB_OUTPUT"
+              fi
               exit 0
             fi
             if (( attempt == 0 )); then
