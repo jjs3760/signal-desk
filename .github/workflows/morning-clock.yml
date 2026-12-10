@@ -22,6 +22,7 @@ env:
   SLOT: ${{ inputs.slot || 'morning' }}
 
 permissions:
+  contents: read
   actions: write
 
 jobs:
@@ -91,6 +92,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - name: Verify the public morning report and retry a missed release
+        id: verification
         shell: bash
         run: |
           target=$(date -d "$DAY $RELEASE" +%s)
@@ -122,6 +124,7 @@ jobs:
           for attempt in {0..12}; do
             if report=$(verify); then
               echo "$(date --iso-8601=seconds) | trigger=$GITHUB_EVENT_NAME | $report" | tee -a "$GITHUB_STEP_SUMMARY"
+              if [[ "$report" == *"release=${DAY}T${RELEASE}:00+09:00 "* ]]; then echo "notify=true" >> "$GITHUB_OUTPUT"; fi
               exit 0
             fi
             if (( attempt == 0 )); then
@@ -131,3 +134,18 @@ jobs:
             if (( attempt < 12 )); then sleep 60; fi
           done
           exit 1
+
+      - uses: actions/checkout@v4
+        if: steps.verification.outputs.notify == 'true'
+        with:
+          persist-credentials: false
+      - name: Send briefing push
+        if: steps.verification.outputs.notify == 'true'
+        env:
+          WEB_PUSH_SUBSCRIPTION: ${{ secrets.WEB_PUSH_SUBSCRIPTION }}
+          WEB_PUSH_PRIVATE_KEY: ${{ secrets.WEB_PUSH_PRIVATE_KEY }}
+          RELEASE_ID: ${{ env.DAY }}T${{ env.RELEASE }}
+        run: |
+          if [[ -z "$WEB_PUSH_SUBSCRIPTION" ]]; then exit 0; fi
+          npm ci --ignore-scripts
+          node backend/send-briefing.mjs

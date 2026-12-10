@@ -1,3 +1,4 @@
+import PushSettings from "./PushSettings.jsx";
 import React, { useEffect, useRef, useState } from "react";
 import { buyRanking, dailyThree, marketReport, overallRanking } from "./top-pick.js";
 import { peerValuation, valueRanking } from "./value-pick.js";
@@ -1094,6 +1095,7 @@ function Dashboard({ data }) {
             />}{marketStocks[selected] && <CompanyNews stock={marketStocks[selected]} demo={data.demo}/>}</>}
           </>
         )}
+        <PushSettings />
       </main>
       <footer>
         <ShieldCheck size={15} />본 정보는 AI의 데이터 분석 결과이며 투자 권유가
