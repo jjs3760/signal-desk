@@ -150,7 +150,7 @@ jobs:
       - name: Send briefing push
         if: steps.verification.outputs.notify == 'true'
         env:
-          WEB_PUSH_SUBSCRIPTION: ${{ secrets.WEB_PUSH_SUBSCRIPTION }}
+          WEB_PUSH_SUBSCRIPTION: ${{ secrets.WEB_PUSH_SUBSCRIPTION || secrets.WEB_PUSH_SUBCRIPTION }}
           WEB_PUSH_PRIVATE_KEY: ${{ secrets.WEB_PUSH_PRIVATE_KEY }}
           RELEASE_ID: ${{ env.DAY }}T${{ env.RELEASE }}
         run: |
