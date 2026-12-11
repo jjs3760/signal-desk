@@ -27,6 +27,8 @@ import {
   Newspaper,
   Sun,
   Moon,
+  Menu,
+  X,
   PanelsTopLeft,
   ShieldCheck,
   Sparkles,
@@ -549,8 +551,8 @@ function ThemePicker() {
   }
   return (
     <div className="segments themePicker" role="group" aria-label="화면 테마">
-      <button aria-pressed={theme === "light"} onClick={() => choose("light")}><Sun size={16} />밝게</button>
-      <button aria-pressed={theme === "dark"} onClick={() => choose("dark")}><Moon size={16} />어둡게</button>
+      <button aria-label="밝게" aria-pressed={theme === "light"} onClick={() => choose("light")}><Sun size={16} /><span>밝게</span></button>
+      <button aria-label="어둡게" aria-pressed={theme === "dark"} onClick={() => choose("dark")}><Moon size={16} /><span>어둡게</span></button>
     </div>
   );
 }
@@ -942,6 +944,13 @@ function Dashboard({ data }) {
       const t = new URLSearchParams(location.search).get("tab");
       return ["desk", "news", "guide", "top1"].includes(t) ? t : "desk";
     });
+  const menu = useRef(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  function navigate(next) {
+    setPage(next);
+    menu.current.close();
+    window.scrollTo(0, 0);
+  }
   const time = new Date(data.asOf),
     date = time.toLocaleDateString("ko-KR", {
       timeZone: "Asia/Seoul",
@@ -954,42 +963,16 @@ function Dashboard({ data }) {
     <>
       <header>
         <div className="navwrap">
+          <button className="menuToggle" aria-label="메뉴 열기" aria-haspopup="dialog" aria-controls="site-menu"
+            aria-expanded={menuOpen} onClick={() => { menu.current.showModal(); setMenuOpen(true); }}>
+            <Menu size={22} />
+          </button>
           <div className="brand">
             <span className="brandmark">
               <AudioLines size={24} />
             </span>
             Signal<span>Desk</span>
           </div>
-          <nav>
-            <button
-              className={page === "desk" ? "active" : ""}
-              onClick={() => setPage("desk")}
-            >
-              <LayoutDashboard />
-              대시보드
-            </button>
-            <button
-              className={page === "news" ? "active" : ""}
-              onClick={() => setPage("news")}
-            >
-              <Newspaper />
-              시장 뉴스
-            </button>
-            <button
-              className={page === "guide" ? "active" : ""}
-              onClick={() => setPage("guide")}
-            >
-              <BookOpen />
-              쉬운 가이드
-            </button>
-            <button
-              className={page === "top1" ? "active" : ""}
-              onClick={() => setPage("top1")}
-            >
-              <Trophy />
-              오늘의 1위
-            </button>
-          </nav>
           <span className="headerStatus">
             <i />
             {data.demo ? "가상 시세 · 데모" : data.source + " · 일봉"}
@@ -997,6 +980,21 @@ function Dashboard({ data }) {
           <ThemePicker />
         </div>
       </header>
+      <dialog id="site-menu" ref={menu} className="sideMenu" aria-labelledby="menu-title"
+        onClose={() => setMenuOpen(false)} onClick={e => {
+          if (e.target === menu.current && e.clientX >= menu.current.getBoundingClientRect().right) menu.current.close();
+        }}>
+        <div className="menuHead"><strong id="menu-title">메뉴</strong>
+          <button className="menuToggle" aria-label="메뉴 닫기" onClick={() => menu.current.close()}><X size={22}/></button>
+        </div>
+        <nav aria-label="주 메뉴">
+          {[
+            ["desk", "대시보드", LayoutDashboard], ["news", "시장 뉴스", Newspaper],
+            ["guide", "쉬운 가이드", BookOpen], ["top1", "오늘의 1위", Trophy],
+          ].map(([key, label, Icon]) => <button key={key} aria-current={page === key ? "page" : undefined}
+            onClick={() => navigate(key)}><Icon size={20}/>{label}</button>)}
+        </nav>
+      </dialog>
       <main>
         <section className="briefing">
         <div className="titleRow">
