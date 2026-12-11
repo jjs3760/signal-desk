@@ -1570,3 +1570,14 @@ footer { position: static; }
 .readMore { margin-top: 12px; width: 100%; padding: 12px; border-radius: 10px; border: 1px solid var(--border); background: var(--subtle); color: var(--ink); font: inherit; cursor: pointer; }
 .winnerReason { margin: 14px 0; padding: 10px 14px; border-radius: 10px; background: var(--subtle); line-height: 1.6; word-break: keep-all; }
 .winnerReason strong { color: var(--accent); margin-right: 6px; }
+.chartInspect .candles, .sparkWrap svg { touch-action: pan-y; }
+.chartInspect .candles { cursor: crosshair; }
+.maControls, .chartReadout { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; font-size: 12px; }
+.maControls button { border: 1px solid var(--border); border-radius: 6px; background: var(--panel); padding: 5px 8px; font: inherit; cursor: pointer; }
+.maControls button[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+.ma20 { color: #ad6414; } .ma30 { color: #8d54c2; } .ma60 { color: #187a72; }
+[data-theme="dark"] .ma20 { color: #efb759; } [data-theme="dark"] .ma30 { color: #cda2ef; } [data-theme="dark"] .ma60 { color: #71d4c5; }
+.chartReadout { background: var(--subtle); padding: 8px; margin: 8px 0; border-radius: 8px; font-variant-numeric: tabular-nums; }
+.chartReadout span { white-space: nowrap; }
+.sparkWrap { position: relative; }
+.sparkValue { position: absolute; top: 0; left: 0; background: var(--panel); color: var(--ink); font-size: 12px; pointer-events: none; }

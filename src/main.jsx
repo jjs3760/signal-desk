@@ -55,22 +55,32 @@ function Change({ value }) {
     </span>
   );
 }
+function chartIndex(event, plotWidth, length) {
+  const svg = event.currentTarget;
+  const matrix = svg.getScreenCTM();
+  if (!matrix) return null;
+  const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse());
+  return Math.max(0, Math.min(length - 1, Math.floor(point.x * length / plotWidth)));
+}
 function Spark({ bars, change, id }) {
-  const values = bars.slice(-32).map((b) => b.close),
+  const [active, setActive] = useState(null);
+  const rows = bars.slice(-32);
+  const values = rows.map((b) => b.close),
     min = Math.min(...values),
     span = Math.max(...values) - min || 1;
   const d = values
     .map(
       (v, i) =>
         (i ? "L" : "M") +
-        (i * 200) / (values.length - 1) +
+        (i * 200) / Math.max(1, values.length - 1) +
         " " +
         (42 - (36 * (v - min)) / span),
     )
     .join(" ");
   const color = "currentColor";
   return (
-    <svg
+    <div className="sparkWrap">
+    <svg onPointerMove={e => setActive(chartIndex(e, 200, rows.length))} onPointerDown={e => setActive(chartIndex(e, 200, rows.length))} onPointerLeave={e => { if(e.pointerType === "mouse") setActive(null); }}
       className={"spark " + directionClass(change)}
       viewBox="0 0 200 50"
       preserveAspectRatio="none"
@@ -90,7 +100,10 @@ function Spark({ bars, change, id }) {
         strokeWidth="1.8"
         vectorEffect="non-scaling-stroke"
       />
+      {rows[active] && <circle cx={active * 200 / Math.max(1, rows.length - 1)} cy={42 - 36 * (values[active] - min) / span} r="3" fill="currentColor"/>}
     </svg>
+    {rows[active] && <output className="sparkValue">{rows[active].date} · {fmt(rows[active].close)}</output>}
+    </div>
   );
 }
 function Sentiment({ score }) {
@@ -158,21 +171,49 @@ function Logo({ symbol, name }) {
     </span>
   );
 }
-function CandleChart({ bars, count }) {
-  const rows = bars.slice(-count),
-    lo = Math.min(...rows.map((b) => b.low)),
-    hi = Math.max(...rows.map((b) => b.high)),
-    y = (v) => 112 - (104 * (v - lo)) / (hi - lo || 1),
-    step = 550 / rows.length;
-  return (
-    <svg
-      className="candles"
-      viewBox="0 0 610 141"
-      role="img"
-      aria-label={
-        rows[0].date + "부터 " + rows.at(-1).date + "까지의 일봉 차트"
-      }
-    >
+const PERIODS = [20, 30, 60];
+function CandleChart({ bars, count, currency }) {
+  const [active, setActive] = useState(null);
+  const [periods, setPeriods] = useState([20, 60]);
+  const rows = bars.slice(-count);
+  const series = Object.fromEntries(PERIODS.map(period => [period, rows.map((bar, i) => {
+    if (Number.isFinite(bar[`ma${period}`])) return bar[`ma${period}`];
+    const end = bars.length - rows.length + i + 1;
+    if (end < period) return null;
+    return bars.slice(end - period, end).reduce((total, row) => total + row.close, 0) / period;
+  })]));
+  const averages = periods.flatMap(period => series[period].filter(Number.isFinite));
+  const lo = Math.min(...rows.map(b => b.low), ...averages);
+  const hi = Math.max(...rows.map(b => b.high), ...averages);
+  const y = v => hi === lo ? 60 : 112 - 104 * (v - lo) / (hi - lo);
+  const step = 550 / rows.length;
+  const index = Math.min(active ?? rows.length - 1, rows.length - 1);
+  const bar = rows[index];
+  const x = (index + 0.5) * step;
+  function inspect(e) { setActive(chartIndex(e, 550, rows.length)); }
+  return <div className="chartInspect">
+    <div className="maControls" role="group" aria-label="이동평균선">
+      <b>이동평균</b>{PERIODS.map(period => <button key={period} className={`ma${period}`}
+        aria-pressed={periods.includes(period)} onClick={() => setPeriods(previous => previous.includes(period)
+          ? previous.filter(p => p !== period) : [...previous, period])}>{period}일선</button>)}
+    </div>
+    <div className="chartReadout">
+      <b>{bar.date}</b>{[["시가",bar.open],["고가",bar.high],["저가",bar.low],["종가",bar.close]].map(([label,v]) =>
+        <span key={label}>{label} <strong>{price(v,currency)}</strong></span>)}
+      <span>거래량 {fmt(bar.volume,0)}주</span>
+      {PERIODS.filter(p => periods.includes(p)).map(p => <span key={p} className={`ma${p}`}>{p}일선 {series[p][index] == null ? "자료 부족" : price(series[p][index],currency)}</span>)}
+    </div>
+    <svg className="candles" viewBox="0 0 610 141"
+      role="slider" tabIndex={0} aria-label="일봉 거래일" aria-valuemin={1} aria-valuemax={rows.length}
+      aria-valuenow={index + 1} aria-valuetext={bar.date + " 종가 " + price(bar.close,currency)}
+      onKeyDown={e => {
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault();
+          setActive(Math.max(0, Math.min(rows.length - 1, index + (e.key === "ArrowLeft" ? -1 : 1))));
+        }
+      }}
+      onPointerDown={inspect} onPointerMove={inspect} onPointerCancel={() => setActive(null)}
+      onPointerLeave={e => { if (e.pointerType === "mouse") setActive(null); }}>
       {[0, 1, 2, 3].map((i) => (
         <g key={i}>
           <line
@@ -205,12 +246,24 @@ function CandleChart({ bars, count }) {
           </g>
         );
       })}
+      {periods.map(p => {
+        const points = series[p].flatMap((v,i) => v == null ? [] : [`${(i+0.5)*step},${y(v)}`]);
+        return <polyline key={p} className={`ma${p}`} points={points.join(" ")} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke"/>;
+      })}
+      {active != null && <g pointerEvents="none" stroke="var(--ink)">
+        <line x1={x} x2={x} y1="5" y2="115" strokeDasharray="3 3"/>
+        <line x1="0" x2="550" y1={y(bar.close)} y2={y(bar.close)} strokeDasharray="3 3" opacity=".45"/>
+        <circle cx={x} cy={y(bar.close)} r="3" fill="var(--panel)"/>
+        <g transform={`translate(${x < 275 ? x + 5 : x - 163},${y(bar.close) < 35 ? y(bar.close) + 5 : y(bar.close) - 24})`}>
+          <rect width="158" height="20" rx="4" fill="var(--panel)" stroke="var(--border)"/>
+          <text x="79" y="14" textAnchor="middle" stroke="none" style={{fill:"var(--ink)",fontSize:12}}>{bar.date} · {price(bar.close,currency)}</text>
+        </g>
+      </g>}
       <text y="137">{rows[0].date}</text>
       <text x="550" y="137" textAnchor="end">
         {rows.at(-1).date}
       </text>
-    </svg>
-  );
+    </svg></div>;
 }
 function TradeReport({ stock }) {
   const plan = stock.plan;
@@ -343,7 +396,7 @@ function Detail({ s, id = "detail" }) {
               ))}
             </div>
           </div>
-          <CandleChart bars={s.bars} count={count} />
+          <CandleChart bars={s.bars} count={count} currency={s.currency} />
           {s.intraday && <p>장중 조회가 <b>{price(s.intraday.price, s.currency)}</b> · {new Date(s.intraday.observedAt).toLocaleTimeString("ko-KR", {timeZone:"Asia/Seoul"})} KST 조회</p>}
           <p className="chartLegend">
             <span className="up">■ 빨간 막대</span>: 시작가보다 올라서 마감 · <span className="down">■ 파란 막대</span>: 내려서 마감 · 위아래 선: 그날 최고가~최저가

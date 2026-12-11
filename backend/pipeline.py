@@ -89,6 +89,11 @@ def history(symbol, name, now):
         raise ValueError(f"{symbol} 일봉 부족 또는 시세 지연")
     bars = [dict(date=day.date().isoformat(), open=row.Open, high=row.High, low=row.Low,
                  close=row.Close, volume=int(row.Volume)) for day, row in frame.tail(90).iterrows()]
+    for period in (20, 30, 60):
+        averages = frame.Close.rolling(period).mean().tail(len(bars))
+        for bar, average in zip(bars, averages):
+            if pd.notna(average):
+                bar[f"ma{period}"] = float(average)
     # Match the chart to the closing-price table shown by Naver Securities.
     host = "https://m.stock.naver.com/api" if korean else "https://api.stock.naver.com"
     category = "index" if kind == "index" else "stock"
