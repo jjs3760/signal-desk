@@ -65,6 +65,9 @@ jobs:
     needs: check
     if: needs.check.outputs.publish == 'true'
     runs-on: ubuntu-latest
+    outputs:
+      snapshot: ${{ steps.release.outputs.snapshot }}
+      published: ${{ steps.release.outputs.published }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -86,6 +89,10 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
         run: python backend/pipeline.py --cloud
+      - name: Identify collected briefing
+        id: release
+        run: |
+          jq -er '"snapshot=" + .asOf, "published=" + .publishedAt' public/latest.json >> "$GITHUB_OUTPUT"
       - run: npm run build -- --base=/signal-desk/
       - uses: actions/upload-pages-artifact@v4
         with:
@@ -103,6 +110,42 @@ jobs:
     steps:
       - id: publish
         uses: actions/deploy-pages@v4
+
+  notify:
+    needs: [build, deploy]
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      SNAPSHOT: ${{ needs.build.outputs.snapshot }}
+      PUBLISHED: ${{ needs.build.outputs.published }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - name: Wait for the briefing to become visible
+        run: |
+          remaining=$(( $(date -d "$PUBLISHED" +%s) - $(date +%s) ))
+          if (( remaining > 0 )); then sleep "$remaining"; fi
+          for attempt in {1..15}; do
+            if curl -fsS --max-time 20 "https://jjs3760.github.io/signal-desk/latest.json?push=$GITHUB_RUN_ID-$attempt" |
+              jq -e --arg snapshot "$SNAPSHOT" --arg published "$PUBLISHED" '
+                .demo == false and .asOf == $snapshot and .publishedAt == $published'; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Could not confirm the deployed briefing"
+          exit 1
+      - name: Send updated briefing
+        env:
+          WEB_PUSH_SUBSCRIPTION: ${{ secrets.WEB_PUSH_SUBSCRIPTION || secrets.WEB_PUSH_SUBCRIPTION }}
+          WEB_PUSH_PRIVATE_KEY: ${{ secrets.WEB_PUSH_PRIVATE_KEY }}
+          RELEASE_ID: ${{ needs.build.outputs.snapshot }}
+        run: node backend/send-briefing.mjs
 
   arm:
     needs: deploy
